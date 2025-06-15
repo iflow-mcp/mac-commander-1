@@ -1,26 +1,19 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+// Mock the modules before importing Logger
+vi.mock('fs');
+vi.mock('os');
+vi.mock('path');
+
+// Get the mocked modules
+const mockFs = vi.mocked(fs);
+const mockOs = vi.mocked(os);
+const mockPath = vi.mocked(path);
+
 import { LogLevel, Logger } from '../../src/logger';
-import { existsSync } from 'fs';
-
-// Mock fs module
-vi.mock('fs', () => ({
-  writeFileSync: vi.fn(),
-  appendFileSync: vi.fn(),
-  existsSync: vi.fn().mockReturnValue(false),
-  mkdirSync: vi.fn(),
-}));
-
-// Mock os module
-vi.mock('os', () => ({
-  homedir: vi.fn().mockReturnValue('/home/test'),
-}));
-
-// Mock path module  
-vi.mock('path', () => ({
-  join: vi.fn((...args) => args.join('/')),
-}));
-
-import { writeFileSync, appendFileSync, mkdirSync } from 'fs';
 
 describe('logger', () => {
   let originalEnv: NodeJS.ProcessEnv;
@@ -35,10 +28,19 @@ describe('logger', () => {
     // Reset the Logger singleton
     (Logger as any).instance = undefined;
     
+    // Clear mocks first
+    vi.clearAllMocks();
+    
+    // Set up mocks with default behavior
+    mockOs.homedir.mockReturnValue('/home/test');
+    mockPath.join.mockImplementation((...args) => args.join('/'));
+    mockFs.existsSync.mockReturnValue(false);
+    mockFs.mkdirSync.mockImplementation(() => {});
+    mockFs.appendFileSync.mockImplementation(() => {});
+    mockFs.writeFileSync.mockImplementation(() => {});
+    
     // Mock console.error
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    
-    vi.clearAllMocks();
   });
 
   afterEach(() => {
@@ -101,13 +103,13 @@ describe('logger', () => {
 
     it('should enable file logging when MCP_LOG_TO_FILE is true', () => {
       process.env.MCP_LOG_TO_FILE = 'true';
-      vi.mocked(existsSync).mockReturnValue(false);
+      mockFs.existsSync.mockReturnValue(false);
       
       const logger = Logger.getInstance();
       logger.info('test message');
       
-      expect(mkdirSync).toHaveBeenCalledWith('/home/test/.mac-commander/logs', { recursive: true });
-      expect(appendFileSync).toHaveBeenCalledWith(
+      expect(mockFs.mkdirSync).toHaveBeenCalledWith('/home/test/.mac-commander/logs', { recursive: true });
+      expect(mockFs.appendFileSync).toHaveBeenCalledWith(
         expect.stringMatching(/\/home\/test\/\.mac-commander\/logs\/mcp-.*\.log/),
         expect.stringContaining('[INFO] test message\n')
       );
@@ -119,18 +121,18 @@ describe('logger', () => {
       const logger = Logger.getInstance();
       logger.info('test message');
       
-      expect(mkdirSync).not.toHaveBeenCalled();
-      expect(appendFileSync).not.toHaveBeenCalled();
+      expect(mockFs.mkdirSync).not.toHaveBeenCalled();
+      expect(mockFs.appendFileSync).not.toHaveBeenCalled();
     });
 
     it('should not create log directory if it already exists', () => {
       process.env.MCP_LOG_TO_FILE = 'true';
-      vi.mocked(existsSync).mockReturnValue(true);
+      mockFs.existsSync.mockReturnValue(true);
       
       const logger = Logger.getInstance();
       logger.info('test message');
       
-      expect(mkdirSync).not.toHaveBeenCalled();
+      expect(mockFs.mkdirSync).not.toHaveBeenCalled();
     });
   });
 
@@ -233,21 +235,21 @@ describe('logger', () => {
     beforeEach(() => {
       process.env.MCP_LOG_TO_FILE = 'true';
       process.env.MCP_LOG_LEVEL = 'DEBUG';
-      vi.mocked(existsSync).mockReturnValue(false);
+      mockFs.existsSync.mockReturnValue(false);
       logger = Logger.getInstance();
     });
 
     it('should write to file when enabled', () => {
       logger.info('file message');
       
-      expect(appendFileSync).toHaveBeenCalledWith(
+      expect(mockFs.appendFileSync).toHaveBeenCalledWith(
         expect.stringMatching(/mcp-.*\.log$/),
         expect.stringContaining('[INFO] file message\n')
       );
     });
 
     it('should handle file write errors gracefully', () => {
-      vi.mocked(appendFileSync).mockImplementation(() => {
+      mockFs.appendFileSync.mockImplementation(() => {
         throw new Error('File write error');
       });
       
@@ -259,7 +261,7 @@ describe('logger', () => {
     it('should create log file with timestamp', () => {
       logger.info('test');
       
-      expect(appendFileSync).toHaveBeenCalledWith(
+      expect(mockFs.appendFileSync).toHaveBeenCalledWith(
         expect.stringMatching(/\/home\/test\/\.mac-commander\/logs\/mcp-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.log$/),
         expect.any(String)
       );
