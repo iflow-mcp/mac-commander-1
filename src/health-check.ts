@@ -103,7 +103,7 @@ export async function performHealthCheck(): Promise<HealthCheckResult> {
     // Try to capture and analyze a small region
     const testRegion = await screen.grabRegion(new Region(0, 0, 100, 100));
     
-    const text = await extractTextFromImage(testRegion);
+    const _text = await extractTextFromImage(testRegion);
     result.checks.ocr.status = true;
     
     await terminateOCR();

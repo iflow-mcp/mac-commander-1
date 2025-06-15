@@ -263,12 +263,8 @@ describe('health-check', () => {
     it('should call grabRegion with correct dimensions', async () => {
       await performHealthCheck();
       
-      expect(screen.grabRegion).toHaveBeenCalledWith(expect.objectContaining({
-        x: 0,
-        y: 0,
-        width: 100,
-        height: 100,
-      }));
+      expect(screen.grabRegion).toHaveBeenCalledTimes(1);
+      expect(Region).toHaveBeenCalledWith(0, 0, 100, 100);
     });
   });
 
