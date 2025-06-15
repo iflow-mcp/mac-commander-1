@@ -7,6 +7,16 @@ export class MCPError extends Error {
     super(message);
     this.name = this.constructor.name;
   }
+
+  toJSON() {
+    return {
+      name: this.name,
+      message: this.message,
+      code: this.code,
+      details: this.details,
+      stack: this.stack
+    };
+  }
 }
 
 export class PermissionError extends MCPError {
@@ -36,6 +46,13 @@ export class OCRError extends MCPError {
 export class ValidationError extends MCPError {
   constructor(message: string, public readonly field: string, details?: any) {
     super(message, 'VALIDATION_ERROR', { field, ...details });
+  }
+
+  toJSON() {
+    return {
+      ...super.toJSON(),
+      field: this.field
+    };
   }
 }
 
@@ -76,7 +93,11 @@ export function isRetryableError(error: Error): boolean {
   if (error instanceof OCRError) {return true;}
   if (error instanceof AutomationError) {
     // Some automation errors might be retryable
-    return error.message.includes('temporary') || error.message.includes('busy');
+    const message = error.message.toLowerCase();
+    return message.includes('temporary') || 
+           message.includes('temporarily') || 
+           message.includes('busy') || 
+           message.includes('retry');
   }
   return false;
 }
