@@ -1,9 +1,51 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-// Mock tesseract.js module first
-vi.mock('tesseract.js', async () => {
+// Mock tesseract.js module
+vi.mock('tesseract.js', () => {
   const mockWorker = {
-    terminate: vi.fn().mockResolvedValue(undefined),
+    recognize: vi.fn(() => Promise.resolve({ 
+      data: { 
+        text: 'Mock OCR text',
+        words: [
+          {
+            text: 'Mock',
+            bbox: { x0: 10, y0: 10, x1: 50, y1: 30 },
+            confidence: 95,
+          },
+          {
+            text: 'OCR',
+            bbox: { x0: 60, y0: 10, x1: 90, y1: 30 },
+            confidence: 92,
+          },
+          {
+            text: 'text',
+            bbox: { x0: 100, y0: 10, x1: 140, y1: 30 },
+            confidence: 88,
+          },
+        ],
+      } 
+    })),
+    load: vi.fn(() => Promise.resolve()),
+    loadLanguage: vi.fn(() => Promise.resolve()),
+    initialize: vi.fn(() => Promise.resolve()),
+    setParameters: vi.fn(() => Promise.resolve()),
+    terminate: vi.fn(() => Promise.resolve())
+  };
+
+  return {
+    createWorker: vi.fn(() => Promise.resolve(mockWorker)),
+    mockWorker // Export for test access
+  };
+});
+
+// Mock image-utils module
+vi.mock('../../src/image-utils', () => ({
+  imageToBase64: vi.fn().mockResolvedValue('data:image/png;base64,mockBase64String'),
+}));
+
+// Mock OCR worker pool
+vi.mock('../../src/core/ocr-worker-pool', () => {
+  const mockWorkerPool = {
     recognize: vi.fn().mockResolvedValue({
       data: {
         text: 'Mock OCR text',
@@ -26,30 +68,23 @@ vi.mock('tesseract.js', async () => {
         ],
       },
     }),
-    load: vi.fn().mockResolvedValue(undefined),
-    loadLanguage: vi.fn().mockResolvedValue(undefined),
-    initialize: vi.fn().mockResolvedValue(undefined),
-    setParameters: vi.fn().mockResolvedValue(undefined),
+    getMetrics: vi.fn().mockReturnValue({ totalWorkers: 1, activeWorkers: 0 }),
+    getWorkerStates: vi.fn().mockReturnValue([]),
   };
-
-  const createWorker = vi.fn().mockImplementation(async (language?: string) => {
-    await mockWorker.load();
-    await mockWorker.loadLanguage(language || 'eng');
-    await mockWorker.initialize(language || 'eng');
-    return mockWorker;
-  });
 
   return {
-    createWorker,
-    Worker: vi.fn().mockImplementation(() => mockWorker),
-    mockWorker, // Export for test access
+    initializeOCRWorkerPool: vi.fn().mockResolvedValue(undefined),
+    shutdownOCRWorkerPool: vi.fn().mockResolvedValue(undefined),
+    getOCRWorkerPool: vi.fn().mockReturnValue(mockWorkerPool),
+    OCRTaskPriority: {
+      LOW: 'low',
+      NORMAL: 'normal', 
+      HIGH: 'high',
+      URGENT: 'urgent'
+    },
+    mockWorkerPool // Export for test access
   };
 });
-
-// Mock image-utils module
-vi.mock('../../src/image-utils', () => ({
-  imageToBase64: vi.fn().mockResolvedValue('data:image/png;base64,mockBase64String'),
-}));
 
 // Import the modules after mocking
 import {
@@ -65,26 +100,87 @@ import {
   getTextLocationsFromImages,
   OCRTaskPriority,
 } from '../../src/ocr-utils';
-import { createWorker } from 'tesseract.js';
 
 // Get the mocked functions for assertions
 const mockTesseract = await vi.importMock<any>('tesseract.js');
-const mockWorker = mockTesseract.mockWorker;
 const mockCreateWorker = mockTesseract.createWorker;
+const mockWorker = mockTesseract.mockWorker;
+
+// Import mocked image utils
+const mockImageUtils = await vi.importMock('../../src/image-utils');
+const mockImageToBase64 = mockImageUtils.imageToBase64;
+
+// Import mocked worker pool
+const mockOCRWorkerPool = await vi.importMock('../../src/core/ocr-worker-pool');
+const mockWorkerPool = mockOCRWorkerPool.mockWorkerPool;
 
 describe('ocr-utils', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Reset the imageToBase64 mock
+    mockImageToBase64.mockResolvedValue('data:image/png;base64,mockBase64String');
+    // Reset the worker mock
+    mockWorker.recognize.mockResolvedValue({
+      data: {
+        text: 'Mock OCR text',
+        words: [
+          {
+            text: 'Mock',
+            bbox: { x0: 10, y0: 10, x1: 50, y1: 30 },
+            confidence: 95,
+          },
+          {
+            text: 'OCR',
+            bbox: { x0: 60, y0: 10, x1: 90, y1: 30 },
+            confidence: 92,
+          },
+          {
+            text: 'text',
+            bbox: { x0: 100, y0: 10, x1: 140, y1: 30 },
+            confidence: 88,
+          },
+        ],
+      },
+    });
+    // Reset the worker pool mock
+    mockWorkerPool.recognize.mockResolvedValue({
+      data: {
+        text: 'Mock OCR text',
+        words: [
+          {
+            text: 'Mock',
+            bbox: { x0: 10, y0: 10, x1: 50, y1: 30 },
+            confidence: 95,
+          },
+          {
+            text: 'OCR',
+            bbox: { x0: 60, y0: 10, x1: 90, y1: 30 },
+            confidence: 92,
+          },
+          {
+            text: 'text',
+            bbox: { x0: 100, y0: 10, x1: 140, y1: 30 },
+            confidence: 88,
+          },
+        ],
+      },
+    });
+    // Reset worker pool mocks with proper metrics
+    mockWorkerPool.getMetrics.mockReturnValue({ totalWorkers: 1, idleWorkers: 0, busyWorkers: 1, queuedTasks: 0, completedTasks: 0, failedTasks: 0, averageTaskTime: 0, totalTaskTime: 0, uptime: 0 });
+    mockWorkerPool.getWorkerStates.mockReturnValue([{ id: 'test-worker', isIdle: true, isHealthy: true, tasksCompleted: 0, averageTaskTime: 0 }]);
+    mockOCRWorkerPool.getOCRWorkerPool.mockReturnValue(mockWorkerPool);
   });
 
   afterEach(async () => {
+    // Terminate OCR to reset state between tests
     await terminateOCR();
   });
 
   describe('initializeOCR', () => {
-    it('should create a worker if not already initialized', async () => {
+    it('should initialize worker pool by default', async () => {
       await initializeOCR();
-      expect(mockCreateWorker).toHaveBeenCalledWith('eng');
+      expect(mockOCRWorkerPool.initializeOCRWorkerPool).toHaveBeenCalled();
+      expect(isUsingWorkerPool()).toBe(true);
     });
 
     it('should not create multiple workers with legacy mode', async () => {
@@ -98,7 +194,7 @@ describe('ocr-utils', () => {
     it('should terminate the worker if it exists', async () => {
       await initializeOCR();
       await terminateOCR();
-      expect(mockWorker.terminate).toHaveBeenCalledOnce();
+      expect(mockOCRWorkerPool.shutdownOCRWorkerPool).toHaveBeenCalledOnce();
     });
 
     it('should handle termination when no worker exists', async () => {
@@ -109,6 +205,9 @@ describe('ocr-utils', () => {
 
   describe('extractTextFromImage', () => {
     it('should extract text from image', async () => {
+      // Force legacy mode
+      await initializeOCR(true);
+      
       const mockImage = {
         width: 100,
         height: 100,
@@ -119,11 +218,12 @@ describe('ocr-utils', () => {
       const result = await extractTextFromImage(mockImage as any);
 
       expect(result).toBe('Mock OCR text');
-      expect(mockCreateWorker).toHaveBeenCalled();
-      expect(mockWorker.recognize).toHaveBeenCalledWith('data:image/png;base64,mockBase64String');
+      expect(mockCreateWorker).toHaveBeenCalledWith('eng');
     });
 
     it('should trim whitespace from extracted text', async () => {
+      await initializeOCR(true); // Force legacy mode
+      
       mockWorker.recognize.mockResolvedValueOnce({
         data: {
           text: '  Trimmed text  \n',
@@ -160,6 +260,8 @@ describe('ocr-utils', () => {
 
   describe('findTextInImage', () => {
     it('should find text in image (case-insensitive)', async () => {
+      await initializeOCR(true); // Force legacy mode
+      
       const mockImage = {
         width: 100,
         height: 100,
@@ -200,6 +302,8 @@ describe('ocr-utils', () => {
 
   describe('getTextLocations', () => {
     it('should return text locations with high confidence', async () => {
+      await initializeOCR(true); // Force legacy mode
+      
       const mockImage = {
         width: 100,
         height: 100,
@@ -221,6 +325,8 @@ describe('ocr-utils', () => {
     });
 
     it('should filter out low confidence words', async () => {
+      await initializeOCR(true); // Force legacy mode
+      
       mockWorker.recognize.mockResolvedValueOnce({
         data: {
           text: 'Test text',
@@ -252,6 +358,8 @@ describe('ocr-utils', () => {
     });
 
     it('should handle missing words data', async () => {
+      await initializeOCR(true); // Force legacy mode
+      
       mockWorker.recognize.mockResolvedValueOnce({
         data: {
           text: 'No words data',
