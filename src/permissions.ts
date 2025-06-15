@@ -2,7 +2,19 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 import { PermissionError } from './errors.js';
 
-const execAsync = promisify(exec);
+// Create execAsync function that can be easily mocked
+const createExecAsync = () => promisify(exec);
+let execAsync = createExecAsync();
+
+// Allow for dependency injection in tests - only expose in test environment
+export const setExecAsync = process.env.NODE_ENV === 'test' ? (mockExecAsync: any) => {
+  execAsync = mockExecAsync;
+} : undefined;
+
+// Reset to default implementation - only expose in test environment
+export const resetExecAsync = process.env.NODE_ENV === 'test' ? () => {
+  execAsync = createExecAsync();
+} : undefined;
 
 export interface PermissionStatus {
   screenRecording: boolean;
@@ -17,8 +29,15 @@ export async function checkScreenRecordingPermission(): Promise<boolean> {
   try {
     // Try to execute a simple screen capture command
     // If it fails, we likely don't have permission
-    const { stderr } = await execAsync('screencapture -x -t png /dev/null 2>&1');
-    return !stderr.includes('screencapture: cannot run without screen recording permission');
+    const result = await execAsync('screencapture -x -t png /dev/null 2>&1');
+    
+    // Handle null/undefined results
+    if (!result) {
+      return false;
+    }
+    
+    const { stderr } = result;
+    return !stderr || !stderr.includes('screencapture: cannot run without screen recording permission');
   } catch (error) {
     // If the command itself fails, we might not have permission
     return false;
@@ -38,8 +57,15 @@ export async function checkAccessibilityPermission(): Promise<boolean> {
       return isEnabled
     `;
     
-    const { stdout } = await execAsync(`osascript -e '${script}'`);
-    return stdout.trim() === 'true';
+    const result = await execAsync(`osascript -e '${script}'`);
+    
+    // Handle null/undefined results
+    if (!result) {
+      return false;
+    }
+    
+    const { stdout } = result;
+    return stdout && stdout.trim() === 'true';
   } catch (error) {
     return false;
   }
@@ -105,6 +131,11 @@ export async function openPermissionSettings(permission: 'screenRecording' | 'ac
     screenRecording: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
     accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'
   };
+  
+  // Validate permission type
+  if (!urls[permission as keyof typeof urls]) {
+    throw new Error(`Invalid permission type: ${permission}`);
+  }
   
   try {
     await execAsync(`open "${urls[permission]}"`);

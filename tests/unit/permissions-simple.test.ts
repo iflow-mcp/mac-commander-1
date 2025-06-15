@@ -6,38 +6,31 @@ import {
   checkAllPermissions,
   ensurePermissions,
   openPermissionSettings,
+  setExecAsync,
+  resetExecAsync,
   PermissionStatus
 } from '../../src/permissions.js';
 import { PermissionError } from '../../src/errors.js';
-import { exec } from 'child_process';
-import { promisify } from 'util';
 
-// Mock child_process
-vi.mock('child_process', () => ({
-  exec: vi.fn((cmd, callback) => {
-    if (callback) {
-      callback(null, { stdout: '', stderr: '' });
-    }
-  })
-}));
-
-vi.mock('util', () => ({
-  promisify: vi.fn((fn) => {
-    return vi.fn().mockResolvedValue({ stdout: '', stderr: '' });
-  })
-}));
+// Create a mock execAsync function
+const mockExecAsync = vi.fn();
 
 describe('permissions - comprehensive tests', () => {
-  let mockExecAsync: any;
-
   beforeEach(() => {
     vi.clearAllMocks();
-    mockExecAsync = vi.fn().mockResolvedValue({ stdout: '', stderr: '' });
-    vi.mocked(promisify).mockReturnValue(mockExecAsync);
+    // Inject our mock function (these functions are only available in test environment)
+    if (setExecAsync) {
+      setExecAsync(mockExecAsync);
+    }
+    // Default mock response
+    mockExecAsync.mockResolvedValue({ stdout: '', stderr: '' });
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    // Reset to real implementation (only available in test environment)
+    if (resetExecAsync) {
+      resetExecAsync();
+    }
   });
 
   describe('getPermissionInstructions', () => {
@@ -358,7 +351,7 @@ describe('permissions - comprehensive tests', () => {
       mockExecAsync.mockResolvedValue(null);
       
       const result = await checkScreenRecordingPermission();
-      expect(result).toBe(true); // No error in stderr means permission granted
+      expect(result).toBe(false); // null/undefined result should be treated as failure
     });
 
     it('should handle very long error messages', async () => {
@@ -391,7 +384,7 @@ describe('permissions - comprehensive tests', () => {
       });
       
       const result = await checkScreenRecordingPermission();
-      // Should still detect lack of permission based on command failure
+      // Should detect permission granted since it doesn't match the English error pattern
       expect(result).toBe(true); // Different error message, so it doesn't match the English check
     });
   });
