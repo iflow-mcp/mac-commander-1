@@ -101,7 +101,7 @@ export const EnhancedScreenshotToolSchema = z.object({
   outputPath: z.string()
     .optional()
     .refine((path) => {
-      if (!path) return true;
+      if (!path) {return true;}
       try {
         validateFilePath(path);
         return true;
@@ -113,15 +113,15 @@ export const EnhancedScreenshotToolSchema = z.object({
     x: z.number().int().min(0, 'X coordinate must be non-negative'),
     y: z.number().int().min(0, 'Y coordinate must be non-negative'),
     width: z.number().int().positive('Width must be positive'),
-    height: z.number().int().positive('Height must be positive'),
-  }).optional(),
+    height: z.number().int().positive('Height must be positive')
+  }).optional()
 });
 
 export const EnhancedClickToolSchema = z.object({
   x: z.number().int().min(0, 'X coordinate must be non-negative'),
   y: z.number().int().min(0, 'Y coordinate must be non-negative'),
   button: z.enum(['left', 'right', 'middle']).default('left'),
-  doubleClick: z.boolean().default(false),
+  doubleClick: z.boolean().default(false)
 });
 
 export const EnhancedTypeTextToolSchema = z.object({
@@ -131,14 +131,14 @@ export const EnhancedTypeTextToolSchema = z.object({
     .min(0, 'Delay must be non-negative')
     .max(1000, 'Delay cannot exceed 1000ms')
     .optional()
-    .default(50),
+    .default(50)
 });
 
 export const EnhancedWaitToolSchema = z.object({
   milliseconds: z.number()
     .int()
     .positive('Wait time must be positive')
-    .max(300000, 'Wait time cannot exceed 5 minutes'),
+    .max(300000, 'Wait time cannot exceed 5 minutes')
 });
 
 export const EnhancedKeyPressToolSchema = z.object({
@@ -166,7 +166,7 @@ export const EnhancedKeyPressToolSchema = z.object({
       }
       
       return true;
-    }, 'Invalid key combination. Use format like "cmd+a" or "Enter"'),
+    }, 'Invalid key combination. Use format like "cmd+a" or "Enter"')
 });
 
 /**
@@ -196,7 +196,7 @@ export async function validateToolInput(
         parsedInput = z.object({
           x: z.number().int().min(0),
           y: z.number().int().min(0),
-          smooth: z.boolean().default(true),
+          smooth: z.boolean().default(true)
         }).parse(input);
         await validateCoordinates(parsedInput.x, parsedInput.y);
         break;

@@ -69,7 +69,7 @@ export class Logger {
   }
 
   private log(entry: LogEntry): void {
-    if (entry.level < this.logLevel) return;
+    if (entry.level < this.logLevel) {return;}
     
     const formattedMessage = this.formatMessage(entry);
     
@@ -79,7 +79,7 @@ export class Logger {
     // Log to file if enabled
     if (this.logToFile) {
       try {
-        appendFileSync(this.logFilePath, formattedMessage + '\n');
+        appendFileSync(this.logFilePath, `${formattedMessage  }\n`);
       } catch (error) {
         console.error('Failed to write to log file:', error);
       }
@@ -150,7 +150,7 @@ export class Logger {
 
   getPerformanceStats(operation: string): { count: number; average: number; min: number; max: number } | null {
     const metrics = this.performanceMetrics.get(operation);
-    if (!metrics || metrics.length === 0) return null;
+    if (!metrics || metrics.length === 0) {return null;}
     
     const sorted = [...metrics].sort((a, b) => a - b);
     return {

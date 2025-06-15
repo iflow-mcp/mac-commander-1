@@ -1,5 +1,6 @@
-import { createWorker, Worker } from 'tesseract.js';
-import { Image, Region } from "@nut-tree-fork/nut-js";
+import { createWorker } from 'tesseract.js';
+import type { Worker } from 'tesseract.js';
+import { Image, Region } from '@nut-tree-fork/nut-js';
 import { imageToBase64 } from './image-utils.js';
 import { logger } from './logger.js';
 import { OCRError, TimeoutError } from './errors.js';
@@ -170,7 +171,7 @@ export async function getTextLocations(image: Image, region?: Region, priority =
             y: word.bbox.y0,
             width: word.bbox.x1 - word.bbox.x0,
             height: word.bbox.y1 - word.bbox.y0,
-            confidence: word.confidence,
+            confidence: word.confidence
           });
         }
       }

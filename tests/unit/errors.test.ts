@@ -12,7 +12,7 @@ import {
   AutomationError,
   isRetryableError,
   getUserFriendlyErrorMessage
-} from '../../src/errors';
+} from '../../src/errors.js';
 
 describe('errors', () => {
   describe('MCPError', () => {
@@ -276,6 +276,217 @@ describe('errors', () => {
       const message = getUserFriendlyErrorMessage(error);
       
       expect(message).toBe('An unexpected error occurred: Something went wrong');
+    });
+  });
+
+  describe('Error Inheritance and Properties', () => {
+    it('should maintain proper prototype chain', () => {
+      const mcpError = new MCPError('test', 'TEST');
+      const permError = new PermissionError('test', 'screen');
+      
+      expect(mcpError instanceof Error).toBe(true);
+      expect(mcpError instanceof MCPError).toBe(true);
+      expect(permError instanceof Error).toBe(true);
+      expect(permError instanceof MCPError).toBe(true);
+      expect(permError instanceof PermissionError).toBe(true);
+    });
+
+    it('should have correct error names', () => {
+      expect(new MCPError('test', 'TEST').name).toBe('MCPError');
+      expect(new PermissionError('test', 'screen').name).toBe('PermissionError');
+      expect(new ScreenCaptureError('test').name).toBe('ScreenCaptureError');
+      expect(new WindowNotFoundError('test').name).toBe('WindowNotFoundError');
+      expect(new OCRError('test').name).toBe('OCRError');
+      expect(new ValidationError('test', 'field').name).toBe('ValidationError');
+      expect(new TimeoutError('test', 1000).name).toBe('TimeoutError');
+      expect(new CoordinateOutOfBoundsError(0, 0, 100, 100).name).toBe('CoordinateOutOfBoundsError');
+      expect(new FileSystemError('test', '/path').name).toBe('FileSystemError');
+      expect(new AutomationError('test', 'op').name).toBe('AutomationError');
+    });
+
+    it('should preserve stack traces', () => {
+      const error = new MCPError('test error', 'TEST_CODE');
+      expect(error.stack).toBeDefined();
+      expect(error.stack).toContain('MCPError');
+      expect(error.stack).toContain('test error');
+    });
+  });
+
+  describe('Edge Cases', () => {
+    it('should handle empty string messages', () => {
+      const error = new MCPError('', 'EMPTY_MSG');
+      expect(error.message).toBe('');
+      expect(error.code).toBe('EMPTY_MSG');
+    });
+
+    it('should handle null/undefined details gracefully', () => {
+      const error1 = new MCPError('test', 'TEST', null as any);
+      const error2 = new MCPError('test', 'TEST', undefined);
+      
+      expect(error1.details).toBeNull();
+      expect(error2.details).toBeUndefined();
+    });
+
+    it('should handle complex details objects', () => {
+      const complexDetails = {
+        nested: {
+          array: [1, 2, 3],
+          object: { key: 'value' }
+        },
+        func: () => 'test',
+        date: new Date('2024-01-01')
+      };
+      
+      const error = new MCPError('test', 'TEST', complexDetails);
+      expect(error.details).toEqual(complexDetails);
+      expect(error.details.nested.array).toEqual([1, 2, 3]);
+    });
+
+    it('should handle special characters in messages', () => {
+      const specialChars = 'Test with "quotes", \'apostrophes\', \n newlines, \t tabs, and unicode: 🚀';
+      const error = new MCPError(specialChars, 'SPECIAL');
+      expect(error.message).toBe(specialChars);
+    });
+
+    it('should handle window titles with special characters', () => {
+      const error = new WindowNotFoundError('App "Test" - Version 1.0 🚀');
+      expect(error.message).toBe('Window with title "App "Test" - Version 1.0 🚀" not found');
+    });
+
+    it('should handle negative coordinates', () => {
+      const error = new CoordinateOutOfBoundsError(-100, -200, 1920, 1080);
+      expect(error.message).toBe('Coordinates (-100, -200) are out of screen bounds (1920x1080)');
+      expect(error.details).toEqual({
+        x: -100,
+        y: -200,
+        screenWidth: 1920,
+        screenHeight: 1080
+      });
+    });
+
+    it('should handle zero timeout values', () => {
+      const error = new TimeoutError('instant', 0);
+      expect(error.message).toBe('Operation "instant" timed out after 0ms');
+    });
+
+    it('should handle very large timeout values', () => {
+      const error = new TimeoutError('long-running', Number.MAX_SAFE_INTEGER);
+      expect(error.message).toBe(`Operation "long-running" timed out after ${Number.MAX_SAFE_INTEGER}ms`);
+    });
+
+    it('should handle file paths with spaces and special characters', () => {
+      const path = '/Users/Test User/Documents/My File (1).png';
+      const error = new FileSystemError('File not found', path);
+      expect(error.details.path).toBe(path);
+    });
+  });
+
+  describe('isRetryableError Edge Cases', () => {
+    it('should handle null and undefined', () => {
+      expect(isRetryableError(null as any)).toBe(false);
+      expect(isRetryableError(undefined as any)).toBe(false);
+    });
+
+    it('should handle non-Error objects', () => {
+      expect(isRetryableError({} as any)).toBe(false);
+      expect(isRetryableError('string error' as any)).toBe(false);
+      expect(isRetryableError(123 as any)).toBe(false);
+    });
+
+    it('should handle custom error types', () => {
+      class CustomError extends Error {}
+      expect(isRetryableError(new CustomError('test'))).toBe(false);
+    });
+
+    it('should check for specific keywords in automation errors', () => {
+      expect(isRetryableError(new AutomationError('Service is temporarily unavailable', 'click'))).toBe(true);
+      expect(isRetryableError(new AutomationError('The system is too busy to process', 'type'))).toBe(true);
+      expect(isRetryableError(new AutomationError('Temporary network issue', 'scroll'))).toBe(true);
+      expect(isRetryableError(new AutomationError('Resource busy, please retry', 'drag'))).toBe(true);
+    });
+
+    it('should handle case sensitivity in automation error messages', () => {
+      expect(isRetryableError(new AutomationError('TEMPORARY failure', 'click'))).toBe(false);
+      expect(isRetryableError(new AutomationError('BUSY system', 'type'))).toBe(false);
+    });
+  });
+
+  describe('getUserFriendlyErrorMessage Edge Cases', () => {
+    it('should handle null and undefined', () => {
+      expect(() => getUserFriendlyErrorMessage(null as any)).toThrow();
+      expect(() => getUserFriendlyErrorMessage(undefined as any)).toThrow();
+    });
+
+    it('should handle errors without messages', () => {
+      const error = new Error();
+      error.message = '';
+      expect(getUserFriendlyErrorMessage(error)).toBe('An unexpected error occurred: ');
+    });
+
+    it('should handle non-Error objects gracefully', () => {
+      const fakeError = { message: 'fake error' } as Error;
+      expect(getUserFriendlyErrorMessage(fakeError)).toBe('An unexpected error occurred: fake error');
+    });
+
+    it('should handle errors with very long messages', () => {
+      const longMessage = 'A'.repeat(1000);
+      const error = new MCPError(longMessage, 'LONG');
+      const friendly = getUserFriendlyErrorMessage(error);
+      expect(friendly).toContain(longMessage);
+    });
+
+    it('should handle MCPError subclasses not in the switch statement', () => {
+      class CustomMCPError extends MCPError {
+        constructor(message: string) {
+          super(message, 'CUSTOM');
+        }
+      }
+      
+      const error = new CustomMCPError('Custom error occurred');
+      expect(getUserFriendlyErrorMessage(error)).toBe('An unexpected error occurred: Custom error occurred');
+    });
+  });
+
+  describe('Error Serialization', () => {
+    it('should be JSON serializable', () => {
+      const error = new ValidationError('Invalid input', 'email', { 
+        value: 'not-an-email',
+        pattern: '^[^@]+@[^@]+$'
+      });
+      
+      const json = JSON.stringify(error);
+      const parsed = JSON.parse(json);
+      
+      expect(parsed.message).toBe('Invalid input');
+      expect(parsed.code).toBe('VALIDATION_ERROR');
+      expect(parsed.field).toBe('email');
+      expect(parsed.details).toEqual({
+        field: 'email',
+        value: 'not-an-email',
+        pattern: '^[^@]+@[^@]+$'
+      });
+    });
+
+    it('should handle circular references in details', () => {
+      const circular: any = { prop: 'value' };
+      circular.self = circular;
+      
+      const error = new MCPError('Circular ref', 'CIRCULAR', circular);
+      expect(() => JSON.stringify(error)).toThrow(); // Normal behavior for circular refs
+    });
+  });
+
+  describe('Performance and Memory', () => {
+    it('should handle creating many errors without memory issues', () => {
+      const errors: Error[] = [];
+      
+      for (let i = 0; i < 10000; i++) {
+        errors.push(new MCPError(`Error ${i}`, `CODE_${i}`, { index: i }));
+      }
+      
+      expect(errors).toHaveLength(10000);
+      expect(errors[0].message).toBe('Error 0');
+      expect(errors[9999].message).toBe('Error 9999');
     });
   });
 });

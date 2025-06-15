@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { EventEmitter } from 'events';
-import { ExecutionContext } from './types.js';
+// ExecutionContext is used in dynamic import - keeping for type reference
 import { ToolRegistry } from './tool-registry.js';
 import { logger } from '../logger.js';
 import { getPerformanceMonitor } from './performance-monitor.js';
@@ -131,14 +131,14 @@ class ToolCompatibilityMatrix {
     const processed = new Set<string>();
 
     for (const request of requests) {
-      if (processed.has(request.id)) continue;
+      if (processed.has(request.id)) {continue;}
 
       const group = [request];
       processed.add(request.id);
 
       // Find compatible requests for parallel execution
       for (const otherRequest of requests) {
-        if (processed.has(otherRequest.id)) continue;
+        if (processed.has(otherRequest.id)) {continue;}
         
         // Check if this request can run in parallel with all requests in current group
         const canAddToGroup = group.every(groupedRequest => 
@@ -159,7 +159,7 @@ class ToolCompatibilityMatrix {
 }
 
 /**
- * Request batching and optimization system for macOS Simulator MCP server
+ * Request batching and optimization system for Mac Commander MCP server
  */
 export class RequestBatcher extends EventEmitter {
   private readonly config: BatchConfig;
@@ -281,8 +281,8 @@ export class RequestBatcher extends EventEmitter {
     } finally {
       this.isProcessing = false;
       
-      // Continue processing if there are more requests
-      if (this.requestQueue.length > 0) {
+      // Continue processing if there are more requests and we haven't reached max concurrent batches
+      if (this.requestQueue.length > 0 && this.activeBatches.size < this.config.maxConcurrentBatches) {
         this.scheduleBatchProcessing();
       }
     }
@@ -489,7 +489,7 @@ export class RequestBatcher extends EventEmitter {
    * Sort queue by priority and timestamp
    */
   private sortQueueByPriority(): void {
-    if (!this.config.priorityWeighting) return;
+    if (!this.config.priorityWeighting) {return;}
 
     this.requestQueue.sort((a, b) => {
       // First sort by priority (higher priority first)
@@ -617,7 +617,14 @@ export class RequestBatcher extends EventEmitter {
    */
   clearQueue(): void {
     this.requestQueue.forEach(request => {
-      request.reject(new Error('Queue cleared'));
+      // Use setImmediate to avoid synchronous rejection issues
+      setImmediate(() => {
+        try {
+          request.reject(new Error('Queue cleared'));
+        } catch (_error) {
+          // Ignore errors if promise was already resolved/rejected
+        }
+      });
     });
     this.requestQueue.length = 0;
     

@@ -1,11 +1,11 @@
-import { screen, Region, Image, imageResource, FileType } from "@nut-tree-fork/nut-js";
-import { extractTextFromImage, findTextInImage, getTextLocations } from "./ocr-utils.js";
+import { screen, Region, Image, imageResource, FileType } from '@nut-tree-fork/nut-js';
+import { extractTextFromImage, findTextInImage, getTextLocations } from './ocr-utils.js';
 
 export interface ErrorPattern {
   name: string;
   description: string;
   patterns: string[];
-  severity: "error" | "warning" | "info";
+  severity: 'error' | 'warning' | 'info';
 }
 
 export interface DetectedError {
@@ -18,29 +18,29 @@ export interface DetectedError {
 // Common error patterns to look for in macOS applications
 export const commonErrorPatterns: ErrorPattern[] = [
   {
-    name: "red_error_badge",
-    description: "Red circular error badge often used in macOS apps",
-    patterns: ["error", "exclamation", "alert"],
-    severity: "error",
+    name: 'red_error_badge',
+    description: 'Red circular error badge often used in macOS apps',
+    patterns: ['error', 'exclamation', 'alert'],
+    severity: 'error'
   },
   {
-    name: "modal_dialog",
-    description: "Modal dialog boxes that might contain errors",
-    patterns: ["OK", "Cancel", "Error", "Alert", "Warning"],
-    severity: "warning",
+    name: 'modal_dialog',
+    description: 'Modal dialog boxes that might contain errors',
+    patterns: ['OK', 'Cancel', 'Error', 'Alert', 'Warning'],
+    severity: 'warning'
   },
   {
-    name: "crash_dialog",
-    description: "Application crash or unexpected quit dialog",
-    patterns: ["quit unexpectedly", "crashed", "report", "reopen"],
-    severity: "error",
+    name: 'crash_dialog',
+    description: 'Application crash or unexpected quit dialog',
+    patterns: ['quit unexpectedly', 'crashed', 'report', 'reopen'],
+    severity: 'error'
   },
   {
-    name: "permission_dialog",
-    description: "Permission request dialogs",
-    patterns: ["would like to access", "permission", "allow", "deny"],
-    severity: "info",
-  },
+    name: 'permission_dialog',
+    description: 'Permission request dialogs',
+    patterns: ['would like to access', 'permission', 'allow', 'deny'],
+    severity: 'info'
+  }
 ];
 
 export class ErrorDetector {
@@ -79,7 +79,7 @@ export class ErrorDetector {
                 errorLocation.height
               ) : undefined,
               confidence: errorLocation?.confidence,
-              timestamp: new Date(),
+              timestamp: new Date()
             });
           }
         }
@@ -87,7 +87,7 @@ export class ErrorDetector {
       
       return detectedErrors;
     } catch (error) {
-      console.error("Error during error detection:", error);
+      console.error('Error during error detection:', error);
       return detectedErrors;
     }
   }
@@ -97,7 +97,7 @@ export class ErrorDetector {
       const screenshot = region ? await screen.grabRegion(region) : await screen.grab();
       return await findTextInImage(screenshot, searchText);
     } catch (error) {
-      console.error("Error during text search:", error);
+      console.error('Error during text search:', error);
       return false;
     }
   }
@@ -129,14 +129,14 @@ export class ErrorDetector {
       return {
         screenshot,
         timestamp: new Date(),
-        description: `${error.pattern.name}: ${error.pattern.description}`,
+        description: `${error.pattern.name}: ${error.pattern.description}`
       };
     } catch (e) {
       console.error('Failed to capture error context', e);
       return {
         screenshot: null,
         timestamp: new Date(),
-        description: `Failed to capture context: ${e}`,
+        description: `Failed to capture context: ${e}`
       };
     }
   }

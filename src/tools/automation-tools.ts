@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { mouse, keyboard, Key, Button, Point, screen } from '@nut-tree-fork/nut-js';
 import { join } from 'path';
-import { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js';
+import type { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js';
 import { logger } from '../logger.js';
 import { ensurePermissions } from '../permissions.js';
 import { withRetry } from '../retry.js';
@@ -11,59 +11,59 @@ import { TEMP_SCREENSHOTS_FOLDER, generateScreenshotFilename } from '../screensh
 
 // Schema definitions
 const ClickToolSchema = z.object({
-  x: z.number().describe("X coordinate to click"),
-  y: z.number().describe("Y coordinate to click"),
-  button: z.enum(["left", "right", "middle"]).default("left").describe("Mouse button to use"),
-  doubleClick: z.boolean().default(false).describe("Whether to double-click"),
-  verify: z.boolean().default(false).describe("Take a screenshot after clicking to verify the action"),
+  x: z.number().describe('X coordinate to click'),
+  y: z.number().describe('Y coordinate to click'),
+  button: z.enum(['left', 'right', 'middle']).default('left').describe('Mouse button to use'),
+  doubleClick: z.boolean().default(false).describe('Whether to double-click'),
+  verify: z.boolean().default(false).describe('Take a screenshot after clicking to verify the action')
 });
 
 const TypeTextToolSchema = z.object({
-  text: z.string().describe("Text to type"),
-  delay: z.number().default(50).describe("Delay between keystrokes in milliseconds"),
+  text: z.string().describe('Text to type'),
+  delay: z.number().default(50).describe('Delay between keystrokes in milliseconds')
 });
 
 const KeyPressToolSchema = z.object({
-  key: z.string().describe("Key or key combination to press (e.g., 'enter', 'cmd+a', 'ctrl+shift+tab')"),
+  key: z.string().describe("Key or key combination to press (e.g., 'enter', 'cmd+a', 'ctrl+shift+tab')")
 });
 
 const MouseMoveToolSchema = z.object({
-  x: z.number().describe("X coordinate to move to"),
-  y: z.number().describe("Y coordinate to move to"),
+  x: z.number().describe('X coordinate to move to'),
+  y: z.number().describe('Y coordinate to move to')
 });
 
 const DragToolSchema = z.object({
-  startX: z.number().describe("Starting X coordinate"),
-  startY: z.number().describe("Starting Y coordinate"),
-  endX: z.number().describe("Ending X coordinate"),
-  endY: z.number().describe("Ending Y coordinate"),
-  button: z.enum(["left", "right", "middle"]).default("left").describe("Mouse button to use for dragging"),
+  startX: z.number().describe('Starting X coordinate'),
+  startY: z.number().describe('Starting Y coordinate'),
+  endX: z.number().describe('Ending X coordinate'),
+  endY: z.number().describe('Ending Y coordinate'),
+  button: z.enum(['left', 'right', 'middle']).default('left').describe('Mouse button to use for dragging')
 });
 
 const ScrollToolSchema = z.object({
-  direction: z.enum(["up", "down", "left", "right"]).describe("Direction to scroll"),
-  amount: z.number().default(5).describe("Number of scroll units"),
-  x: z.number().optional().describe("X coordinate to scroll at (default: current mouse position)"),
-  y: z.number().optional().describe("Y coordinate to scroll at (default: current mouse position)"),
+  direction: z.enum(['up', 'down', 'left', 'right']).describe('Direction to scroll'),
+  amount: z.number().default(5).describe('Number of scroll units'),
+  x: z.number().optional().describe('X coordinate to scroll at (default: current mouse position)'),
+  y: z.number().optional().describe('Y coordinate to scroll at (default: current mouse position)')
 });
 
 const HoverToolSchema = z.object({
-  x: z.number().describe("X coordinate to hover at"),
-  y: z.number().describe("Y coordinate to hover at"),
-  duration: z.number().default(1000).describe("How long to hover in milliseconds"),
+  x: z.number().describe('X coordinate to hover at'),
+  y: z.number().describe('Y coordinate to hover at'),
+  duration: z.number().default(1000).describe('How long to hover in milliseconds')
 });
 
 const RightClickToolSchema = z.object({
-  x: z.number().describe("X coordinate to right-click"),
-  y: z.number().describe("Y coordinate to right-click"),
+  x: z.number().describe('X coordinate to right-click'),
+  y: z.number().describe('Y coordinate to right-click')
 });
 
 // Helper function to convert button string to Button enum
 function getMouseButton(button: string): Button {
   switch (button) {
-    case "right":
+    case 'right':
       return Button.RIGHT;
-    case "middle":
+    case 'middle':
       return Button.MIDDLE;
     default:
       return Button.LEFT;
@@ -90,71 +90,71 @@ function stringToKey(keyStr: string): Key | undefined {
 
 // Helper function to parse key combinations
 async function pressKeys(keyString: string) {
-  const keys = keyString.toLowerCase().split("+");
+  const keys = keyString.toLowerCase().split('+');
   const modifiers: Key[] = [];
   let mainKey: Key | undefined;
 
   for (const key of keys) {
     const trimmedKey = key.trim();
     switch (trimmedKey) {
-      case "cmd":
-      case "command":
+      case 'cmd':
+      case 'command':
         modifiers.push(Key.LeftCmd);
         break;
-      case "ctrl":
-      case "control":
+      case 'ctrl':
+      case 'control':
         modifiers.push(Key.LeftControl);
         break;
-      case "alt":
-      case "option":
+      case 'alt':
+      case 'option':
         modifiers.push(Key.LeftAlt);
         break;
-      case "shift":
+      case 'shift':
         modifiers.push(Key.LeftShift);
         break;
-      case "enter":
-      case "return":
+      case 'enter':
+      case 'return':
         mainKey = Key.Enter;
         break;
-      case "escape":
-      case "esc":
+      case 'escape':
+      case 'esc':
         mainKey = Key.Escape;
         break;
-      case "tab":
+      case 'tab':
         mainKey = Key.Tab;
         break;
-      case "space":
+      case 'space':
         mainKey = Key.Space;
         break;
-      case "delete":
-      case "backspace":
+      case 'delete':
+      case 'backspace':
         mainKey = Key.Backspace;
         break;
-      case "up":
+      case 'up':
         mainKey = Key.Up;
         break;
-      case "down":
+      case 'down':
         mainKey = Key.Down;
         break;
-      case "left":
+      case 'left':
         mainKey = Key.Left;
         break;
-      case "right":
+      case 'right':
         mainKey = Key.Right;
         break;
-      case "home":
+      case 'home':
         mainKey = Key.Home;
         break;
-      case "end":
+      case 'end':
         mainKey = Key.End;
         break;
-      case "pageup":
+      case 'pageup':
         mainKey = Key.PageUp;
         break;
-      case "pagedown":
+      case 'pagedown':
         mainKey = Key.PageDown;
         break;
-      case "insert":
+      case 'insert':
         mainKey = Key.Insert;
         break;
       default:
@@ -249,17 +249,17 @@ export const clickHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
+        type: 'text',
         text: JSON.stringify({
           success: true,
-          action: "click",
+          action: 'click',
           coordinates: { x: args.x, y: args.y },
           button: args.button,
           doubleClick: args.doubleClick,
-          message: `Clicked at (${args.x}, ${args.y}) with ${args.button} button${args.doubleClick ? " (double-click)" : ""}`,
+          message: `Clicked at (${args.x}, ${args.y}) with ${args.button} button${args.doubleClick ? ' (double-click)' : ''}`,
           verificationScreenshot
-        }, null, 2),
-      }],
+        }, null, 2)
+      }]
     };
   },
   
@@ -307,16 +307,16 @@ export const typeTextHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
+        type: 'text',
         text: JSON.stringify({
           success: true,
-          action: "type_text",
+          action: 'type_text',
           text: args.text,
           characterCount: args.text.length,
           estimatedDuration: args.text.length * (args.delay || 50),
           message: `Successfully typed ${args.text.length} characters`
-        }, null, 2),
-      }],
+        }, null, 2)
+      }]
     };
   },
   
@@ -362,14 +362,14 @@ export const keyPressHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
+        type: 'text',
         text: JSON.stringify({
           success: true,
-          action: "key_press",
+          action: 'key_press',
           keys: args.key,
           message: `Successfully pressed: ${args.key}`
-        }, null, 2),
-      }],
+        }, null, 2)
+      }]
     };
   },
   
@@ -412,9 +412,9 @@ export const mouseMoveHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
-        text: `Moved mouse to (${args.x}, ${args.y})`,
-      }],
+        type: 'text',
+        text: `Moved mouse to (${args.x}, ${args.y})`
+      }]
     };
   },
   
@@ -472,16 +472,16 @@ export const dragHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
+        type: 'text',
         text: JSON.stringify({
           success: true,
-          action: "drag",
+          action: 'drag',
           start: { x: args.startX, y: args.startY },
           end: { x: args.endX, y: args.endY },
           button: args.button,
           message: `Dragged from (${args.startX}, ${args.startY}) to (${args.endX}, ${args.endY})`
-        }, null, 2),
-      }],
+        }, null, 2)
+      }]
     };
   },
   
@@ -510,13 +510,13 @@ export const scrollHandler: ToolHandler = {
     try {
       const scrollAmount = args.amount;
       
-      if (args.direction === "up") {
+      if (args.direction === 'up') {
         await mouse.scrollUp(scrollAmount);
-      } else if (args.direction === "down") {
+      } else if (args.direction === 'down') {
         await mouse.scrollDown(scrollAmount);
-      } else if (args.direction === "left") {
+      } else if (args.direction === 'left') {
         await mouse.scrollLeft(scrollAmount);
-      } else if (args.direction === "right") {
+      } else if (args.direction === 'right') {
         await mouse.scrollRight(scrollAmount);
       }
       
@@ -537,16 +537,16 @@ export const scrollHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
+        type: 'text',
         text: JSON.stringify({
           success: true,
-          action: "scroll",
+          action: 'scroll',
           direction: args.direction,
           amount: args.amount,
-          position: args.x !== undefined && args.y !== undefined ? { x: args.x, y: args.y } : "current",
+          position: args.x !== undefined && args.y !== undefined ? { x: args.x, y: args.y } : 'current',
           message: `Scrolled ${args.direction} by ${args.amount} units`
-        }, null, 2),
-      }],
+        }, null, 2)
+      }]
     };
   },
   
@@ -590,15 +590,15 @@ export const hoverHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
+        type: 'text',
         text: JSON.stringify({
           success: true,
-          action: "hover",
+          action: 'hover',
           position: { x: args.x, y: args.y },
           duration: args.duration,
           message: `Hovered at (${args.x}, ${args.y}) for ${args.duration}ms`
-        }, null, 2),
-      }],
+        }, null, 2)
+      }]
     };
   },
   
@@ -645,14 +645,14 @@ export const rightClickHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
+        type: 'text',
         text: JSON.stringify({
           success: true,
-          action: "right_click",
+          action: 'right_click',
           position: { x: args.x, y: args.y },
           message: `Right-clicked at (${args.x}, ${args.y})`
-        }, null, 2),
-      }],
+        }, null, 2)
+      }]
     };
   },
   
@@ -670,5 +670,5 @@ export const automationToolHandlers: ToolHandler[] = [
   dragHandler,
   scrollHandler,
   hoverHandler,
-  rightClickHandler,
+  rightClickHandler
 ];

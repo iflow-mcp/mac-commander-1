@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { CacheManagerImpl } from './cache-manager.js';
-import { ExecutionContext, CacheManager, PerformanceTracker } from './types.js';
+import type { ExecutionContext, CacheManager, PerformanceTracker } from './types.js';
 import { logger } from '../logger.js';
 import { getPerformanceMonitor } from './performance-monitor.js';
 

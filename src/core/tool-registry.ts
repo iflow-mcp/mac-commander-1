@@ -1,5 +1,5 @@
 import { zodToJsonSchema } from 'zod-to-json-schema';
-import { ToolHandler } from './types.js';
+import type { ToolHandler } from './types.js';
 import { logger } from '../logger.js';
 
 /**

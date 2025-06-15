@@ -3,7 +3,7 @@ import { promises as fs } from 'fs';
 import { join, dirname } from 'path';
 import { screen, Image, Region } from '@nut-tree-fork/nut-js';
 import sharp from 'sharp';
-import { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js';
+import type { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js';
 import { CacheManagerImpl } from '../core/cache-manager.js';
 import { logger } from '../logger.js';
 import { ensurePermissions } from '../permissions.js';
@@ -22,43 +22,43 @@ const ScreenshotToolSchema = z.object({
   region: z.object({
     x: z.number().describe("X coordinate of the region's top-left corner"),
     y: z.number().describe("Y coordinate of the region's top-left corner"),
-    width: z.number().describe("Width of the region"),
-    height: z.number().describe("Height of the region"),
-  }).optional().describe("Optional specific region to capture"),
-  outputPath: z.string().optional().describe("Optional file path to save the screenshot"),
+    width: z.number().describe('Width of the region'),
+    height: z.number().describe('Height of the region')
+  }).optional().describe('Optional specific region to capture'),
+  outputPath: z.string().optional().describe('Optional file path to save the screenshot')
 });
 
 const ListScreenshotsToolSchema = z.object({});
 
 const ViewScreenshotToolSchema = z.object({
-  filename: z.string().describe("Name of the screenshot file to view"),
+  filename: z.string().describe('Name of the screenshot file to view')
 });
 
 const CleanupScreenshotsToolSchema = z.object({
-  keepLast: z.number().min(0).default(10).describe("Number of recent screenshots to keep"),
+  keepLast: z.number().min(0).default(10).describe('Number of recent screenshots to keep')
 });
 
 const DescribeScreenshotToolSchema = z.object({
   region: z.object({
     x: z.number().describe("X coordinate of the region's top-left corner"),
     y: z.number().describe("Y coordinate of the region's top-left corner"),
-    width: z.number().describe("Width of the region"),
-    height: z.number().describe("Height of the region"),
-  }).optional().describe("Optional specific region to analyze"),
-  savePath: z.string().optional().describe("Optional path to save the analyzed screenshot"),
+    width: z.number().describe('Width of the region'),
+    height: z.number().describe('Height of the region')
+  }).optional().describe('Optional specific region to analyze'),
+  savePath: z.string().optional().describe('Optional path to save the analyzed screenshot')
 });
 
 const ListRecentScreenshotsToolSchema = z.object({
-  limit: z.number().min(1).max(50).default(10).describe("Maximum number of screenshots to list"),
+  limit: z.number().min(1).max(50).default(10).describe('Maximum number of screenshots to list')
 });
 
 const ExtractTextFromScreenshotToolSchema = z.object({
-  filename: z.string().describe("Name of the screenshot file to extract text from"),
+  filename: z.string().describe('Name of the screenshot file to extract text from')
 });
 
 const CompareScreenshotsToolSchema = z.object({
-  screenshot1: z.string().describe("Filename of the first screenshot"),
-  screenshot2: z.string().describe("Filename of the second screenshot"),
+  screenshot1: z.string().describe('Filename of the first screenshot'),
+  screenshot2: z.string().describe('Filename of the second screenshot')
 });
 
 /**
@@ -110,9 +110,9 @@ export const screenshotHandler: ToolHandler = {
         
         return {
           content: [{
-            type: "text",
-            text: `Screenshot saved to: ${args.outputPath}`,
-          }],
+            type: 'text',
+            text: `Screenshot saved to: ${args.outputPath}`
+          }]
         };
       } else {
         const filename = generateScreenshotFilename();
@@ -126,18 +126,18 @@ export const screenshotHandler: ToolHandler = {
           const base64 = await imageToBase64(screenshot);
           return {
             content: [{
-              type: "text",
-              text: `Screenshot captured and saved to temporary folder: ${filename}\n\nBase64 data: ${base64}`,
-            }],
+              type: 'text',
+              text: `Screenshot captured and saved to temporary folder: ${filename}\n\nBase64 data: ${base64}`
+            }]
           };
         } catch (error) {
           logger.warn('Failed to save to temp folder, returning base64 only', error as Error);
           const base64 = await imageToBase64(screenshot);
           return {
             content: [{
-              type: "text",
-              text: base64,
-            }],
+              type: 'text',
+              text: base64
+            }]
           };
         }
       }
@@ -166,9 +166,9 @@ export const listScreenshotsHandler: ToolHandler = {
       if (screenshots.length === 0) {
         return {
           content: [{
-            type: "text",
-            text: "No screenshots found in temporary folder",
-          }],
+            type: 'text',
+            text: 'No screenshots found in temporary folder'
+          }]
         };
       }
       
@@ -179,16 +179,16 @@ export const listScreenshotsHandler: ToolHandler = {
           return {
             filename,
             size: `${(stats.size / 1024).toFixed(1)}KB`,
-            modified: stats.mtime.toISOString(),
+            modified: stats.mtime.toISOString()
           };
         })
       );
       
       return {
         content: [{
-          type: "text",
-          text: JSON.stringify(fileInfo, null, 2),
-        }],
+          type: 'text',
+          text: JSON.stringify(fileInfo, null, 2)
+        }]
       };
     } catch (error) {
       throw new FileSystemError(
@@ -216,9 +216,9 @@ export const viewScreenshotHandler: ToolHandler = {
       
       return {
         content: [{
-          type: "text",
-          text: `data:image/png;base64,${base64}`,
-        }],
+          type: 'text',
+          text: `data:image/png;base64,${base64}`
+        }]
       };
     } catch (error) {
       throw new FileSystemError(
@@ -247,9 +247,9 @@ export const cleanupScreenshotsHandler: ToolHandler = {
       if (screenshots.length <= args.keepLast) {
         return {
           content: [{
-            type: "text",
-            text: `No cleanup needed. Found ${screenshots.length} screenshots, keeping last ${args.keepLast}`,
-          }],
+            type: 'text',
+            text: `No cleanup needed. Found ${screenshots.length} screenshots, keeping last ${args.keepLast}`
+          }]
         };
       }
       
@@ -262,9 +262,9 @@ export const cleanupScreenshotsHandler: ToolHandler = {
       
       return {
         content: [{
-          type: "text",
-          text: `Cleaned up ${toDelete.length} old screenshots. Kept ${args.keepLast} most recent.`,
-        }],
+          type: 'text',
+          text: `Cleaned up ${toDelete.length} old screenshots. Kept ${args.keepLast} most recent.`
+        }]
       };
     } catch (error) {
       throw new FileSystemError(
@@ -333,14 +333,14 @@ export const describeScreenshotHandler: ToolHandler = {
       region: args.region || 'fullscreen',
       extractedText: extractedText.trim() || 'No text detected',
       detectedElements: uiElements,
-      summary: generateScreenshotSummary(extractedText, uiElements),
+      summary: generateScreenshotSummary(extractedText, uiElements)
     };
     
     return {
       content: [{
-        type: "text",
-        text: JSON.stringify(analysis, null, 2),
-      }],
+        type: 'text',
+        text: JSON.stringify(analysis, null, 2)
+      }]
     };
   }
 };
@@ -365,9 +365,9 @@ export const listRecentScreenshotsHandler: ToolHandler = {
       if (screenshots.length === 0) {
         return {
           content: [{
-            type: "text",
-            text: "No screenshots found in temporary folder",
-          }],
+            type: 'text',
+            text: 'No screenshots found in temporary folder'
+          }]
         };
       }
       
@@ -393,16 +393,16 @@ export const listRecentScreenshotsHandler: ToolHandler = {
             size: `${(stats.size / 1024).toFixed(1)}KB`,
             modified: stats.mtime.toISOString(),
             timestamp: extractTimestampFromFilename(filename),
-            dimensions: dimensions.width > 0 ? dimensions : undefined,
+            dimensions: dimensions.width > 0 ? dimensions : undefined
           };
         })
       );
       
       return {
         content: [{
-          type: "text",
-          text: JSON.stringify(fileInfo, null, 2),
-        }],
+          type: 'text',
+          text: JSON.stringify(fileInfo, null, 2)
+        }]
       };
     } catch (error) {
       throw new FileSystemError(
@@ -431,13 +431,13 @@ export const extractTextFromScreenshotHandler: ToolHandler = {
       
       // We'll pass the file path to a modified OCR function
       // For now, return a placeholder
-      const extractedText = `[Text extraction from saved screenshots not yet implemented]`;
+      const extractedText = '[Text extraction from saved screenshots not yet implemented]';
       
       return {
         content: [{
-          type: "text",
-          text: extractedText.trim() || 'No text detected in screenshot',
-        }],
+          type: 'text',
+          text: extractedText.trim() || 'No text detected in screenshot'
+        }]
       };
     } catch (error) {
       throw new FileSystemError(
@@ -477,7 +477,7 @@ export const compareScreenshotsHandler: ToolHandler = {
       const sameSize = meta1.width === meta2.width && meta1.height === meta2.height;
       
       let similarity = 0;
-      let differences = [];
+      const differences = [];
       
       if (!sameSize) {
         differences.push(`Different dimensions: ${meta1.width}x${meta1.height} vs ${meta2.width}x${meta2.height}`);
@@ -514,14 +514,14 @@ export const compareScreenshotsHandler: ToolHandler = {
         dimensions1: { width: meta1.width, height: meta1.height },
         dimensions2: { width: meta2.width, height: meta2.height },
         similarity: `${similarity.toFixed(1)}%`,
-        differences: differences.length > 0 ? differences : ['Screenshots appear identical'],
+        differences: differences.length > 0 ? differences : ['Screenshots appear identical']
       };
       
       return {
         content: [{
-          type: "text",
-          text: JSON.stringify(comparison, null, 2),
-        }],
+          type: 'text',
+          text: JSON.stringify(comparison, null, 2)
+        }]
       };
     } catch (error) {
       throw new FileSystemError(
@@ -539,7 +539,7 @@ function detectBasicUIElements(text: string): any[] {
   
   for (const line of lines) {
     const trimmed = line.trim();
-    if (!trimmed) continue;
+    if (!trimmed) {continue;}
     
     // Detect buttons (common patterns)
     if (trimmed.match(/^(OK|Cancel|Submit|Save|Delete|Close|Open|Click|Next|Previous|Back)$/i)) {
@@ -570,7 +570,7 @@ function generateScreenshotSummary(text: string, elements: any[]): string {
   let summary = 'Screenshot captured. ';
   
   if (text.trim()) {
-    summary += `Contains text content. `;
+    summary += 'Contains text content. ';
   }
   
   if (buttonCount > 0) {
@@ -609,5 +609,5 @@ export const screenshotToolHandlers: ToolHandler[] = [
   describeScreenshotHandler,
   listRecentScreenshotsHandler,
   extractTextFromScreenshotHandler,
-  compareScreenshotsHandler,
+  compareScreenshotsHandler
 ];

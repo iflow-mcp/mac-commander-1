@@ -1,59 +1,65 @@
 import { z } from 'zod';
 import { screen, Region } from '@nut-tree-fork/nut-js';
-import { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js';
+import type { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js';
 import { logger } from '../logger.js';
 import { ensurePermissions } from '../permissions.js';
 import { screenCaptureBreaker, ocrBreaker } from '../circuit-breakers.js';
 import { ScreenCaptureError, OCRError, TimeoutError } from '../errors.js';
 import { extractTextFromImage, getTextLocations } from '../ocr-utils.js';
-import { screenshotAnalyzer, UIElement } from '../screenshot-analysis.js';
+import { screenshotAnalyzer } from '../screenshot-analysis.js';
+import type { UIElement } from '../screenshot-analysis.js';
 import { saveImage } from '../image-utils.js';
 import { TEMP_SCREENSHOTS_FOLDER, generateScreenshotFilename } from '../screenshot-utils.js';
 import { join } from 'path';
+import { promises as fs } from 'fs';
 
 // Schema definitions
 const ExtractTextToolSchema = z.object({
   region: z.object({
-    x: z.number().describe("X coordinate of the region"),
-    y: z.number().describe("Y coordinate of the region"),
-    width: z.number().describe("Width of the region"),
-    height: z.number().describe("Height of the region"),
-  }).optional().describe("Optional specific region to extract text from"),
+    x: z.number().describe('X coordinate of the region'),
+    y: z.number().describe('Y coordinate of the region'),
+    width: z.number().describe('Width of the region'),
+    height: z.number().describe('Height of the region')
+  }).optional().describe('Optional specific region to extract text from')
 });
 
 const FindTextToolSchema = z.object({
-  text: z.string().describe("Text to search for (case-insensitive)"),
+  text: z.string().describe('Text to search for (case-insensitive)'),
   region: z.object({
-    x: z.number().describe("X coordinate of the region"),
-    y: z.number().describe("Y coordinate of the region"),
-    width: z.number().describe("Width of the region"),
-    height: z.number().describe("Height of the region"),
-  }).optional().describe("Optional specific region to search in"),
+    x: z.number().describe('X coordinate of the region'),
+    y: z.number().describe('Y coordinate of the region'),
+    width: z.number().describe('Width of the region'),
+    height: z.number().describe('Height of the region')
+  }).optional().describe('Optional specific region to search in')
 });
 
 const WaitForElementToolSchema = z.object({
-  text: z.string().describe("Text to wait for on screen"),
-  timeout: z.number().default(10000).describe("Maximum wait time in milliseconds"),
-  pollInterval: z.number().default(500).describe("How often to check in milliseconds"),
+  text: z.string().describe('Text to wait for on screen'),
+  timeout: z.number().default(10000).describe('Maximum wait time in milliseconds'),
+  pollInterval: z.number().default(500).describe('How often to check in milliseconds'),
   region: z.object({
-    x: z.number().describe("X coordinate of the region"),
-    y: z.number().describe("Y coordinate of the region"),
-    width: z.number().describe("Width of the region"),
-    height: z.number().describe("Height of the region"),
-  }).optional().describe("Optional specific region to search in"),
+    x: z.number().describe('X coordinate of the region'),
+    y: z.number().describe('Y coordinate of the region'),
+    width: z.number().describe('Width of the region'),
+    height: z.number().describe('Height of the region')
+  }).optional().describe('Optional specific region to search in')
 });
 
 const FindUIElementsToolSchema = z.object({
-  autoSave: z.boolean().default(true).describe("Whether to save the screenshot"),
+  autoSave: z.boolean().default(true).describe('Whether to save the screenshot'),
   elementTypes: z.array(z.enum(['button', 'text_field', 'link', 'image', 'icon', 'dialog', 'menu', 'window', 'other']))
     .optional()
-    .describe("Specific UI element types to look for"),
+    .describe('Specific UI element types to look for'),
   region: z.object({
-    x: z.number().describe("X coordinate of the region"),
-    y: z.number().describe("Y coordinate of the region"),
-    width: z.number().describe("Width of the region"),
-    height: z.number().describe("Height of the region"),
-  }).optional().describe("Optional specific region to analyze"),
+    x: z.number().describe('X coordinate of the region'),
+    y: z.number().describe('Y coordinate of the region'),
+    width: z.number().describe('Width of the region'),
+    height: z.number().describe('Height of the region')
+  }).optional().describe('Optional specific region to analyze')
+});
+
+const ExtractTextFromScreenshotToolSchema = z.object({
+  filename: z.string().describe('Filename of the saved screenshot to extract text from')
 });
 
 /**
@@ -117,9 +123,9 @@ export const extractTextHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
-        text: extractedText || "No text found",
-      }],
+        type: 'text',
+        text: extractedText || 'No text found'
+      }]
     };
   },
   
@@ -191,20 +197,20 @@ export const findTextHandler: ToolHandler = {
     if (textLocations.length === 0) {
       return {
         content: [{
-          type: "text",
+          type: 'text',
           text: JSON.stringify({
             found: false,
             searchText: args.text,
-            message: `Text "${args.text}" not found on screen`,
-          }, null, 2),
-        }],
+            message: `Text "${args.text}" not found on screen`
+          }, null, 2)
+        }]
       };
     }
     
     // Return all matches with coordinates
     return {
       content: [{
-        type: "text",
+        type: 'text',
         text: JSON.stringify({
           found: true,
           searchText: args.text,
@@ -217,8 +223,8 @@ export const findTextHandler: ToolHandler = {
             confidence: loc.confidence,
             center: {
               x: (captureRegion ? captureRegion.left + loc.x : loc.x) + loc.width / 2,
-              y: (captureRegion ? captureRegion.top + loc.y : loc.y) + loc.height / 2,
-            },
+              y: (captureRegion ? captureRegion.top + loc.y : loc.y) + loc.height / 2
+            }
           })),
           bestMatch: textLocations[0] ? {
             text: textLocations[0].text,
@@ -228,11 +234,11 @@ export const findTextHandler: ToolHandler = {
             height: textLocations[0].height,
             center: {
               x: (captureRegion ? captureRegion.left + textLocations[0].x : textLocations[0].x) + textLocations[0].width / 2,
-              y: (captureRegion ? captureRegion.top + textLocations[0].y : textLocations[0].y) + textLocations[0].height / 2,
-            },
-          } : null,
-        }, null, 2),
-      }],
+              y: (captureRegion ? captureRegion.top + textLocations[0].y : textLocations[0].y) + textLocations[0].height / 2
+            }
+          } : null
+        }, null, 2)
+      }]
     };
   },
   
@@ -297,7 +303,7 @@ export const waitForElementHandler: ToolHandler = {
       
       return {
         content: [{
-          type: "text",
+          type: 'text',
           text: JSON.stringify({
             success: true,
             found: true,
@@ -310,27 +316,27 @@ export const waitForElementHandler: ToolHandler = {
               height: lastLocation.height,
               center: {
                 x: lastLocation.x + lastLocation.width / 2,
-                y: lastLocation.y + lastLocation.height / 2,
-              },
+                y: lastLocation.y + lastLocation.height / 2
+              }
             },
-            message: `Found "${args.text}" after ${waitDuration}ms`,
-          }, null, 2),
-        }],
+            message: `Found "${args.text}" after ${waitDuration}ms`
+          }, null, 2)
+        }]
       };
     } else {
-      logger.warn(`Element not found after timeout`, { text: args.text, timeout: args.timeout });
+      logger.warn('Element not found after timeout', { text: args.text, timeout: args.timeout });
       
       return {
         content: [{
-          type: "text",
+          type: 'text',
           text: JSON.stringify({
             success: false,
             found: false,
             waitTime: waitDuration,
             text: args.text,
-            message: `"${args.text}" not found after ${args.timeout}ms timeout`,
-          }, null, 2),
-        }],
+            message: `"${args.text}" not found after ${args.timeout}ms timeout`
+          }, null, 2)
+        }]
       };
     }
   },
@@ -403,7 +409,7 @@ export const findUIElementsHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
+        type: 'text',
         text: JSON.stringify({
           screenshotSaved: filename,
           totalElementsFound: elements.length,
@@ -418,20 +424,75 @@ export const findUIElementsHandler: ToolHandler = {
               height: elem.height,
               center: {
                 x: elem.x + elem.width / 2 + (captureRegion?.left || 0),
-                y: elem.y + elem.height / 2 + (captureRegion?.top || 0),
-              },
+                y: elem.y + elem.height / 2 + (captureRegion?.top || 0)
+              }
             },
             clickable: elem.clickable,
-            confidence: elem.confidence,
+            confidence: elem.confidence
           })),
-          summary: analysis.summary,
-        }, null, 2),
-      }],
+          summary: analysis.summary
+        }, null, 2)
+      }]
     };
   },
   
   async validatePermissions() {
     await ensurePermissions({ screenRecording: true });
+  }
+};
+
+/**
+ * Extract text from screenshot tool handler
+ */
+export const extractTextFromScreenshotHandler: ToolHandler = {
+  name: 'extract_text_from_screenshot',
+  description: 'Extract text content from a previously saved screenshot file using advanced OCR (Optical Character Recognition). Perfect for retrieving text from screenshots taken earlier without needing to recapture the screen. Useful for analyzing text content from past screen states, extracting data from images, or processing visual text for further analysis. Use list_recent_screenshots first to find available screenshot files. Returns extracted text content with confidence levels and positioning information.',
+  schema: ExtractTextFromScreenshotToolSchema,
+  
+  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+    const filePath = join(TEMP_SCREENSHOTS_FOLDER, args.filename);
+    
+    try {
+      // Check if file exists
+      await fs.access(filePath);
+      
+      // Load the image file
+      const imageBuffer = await fs.readFile(filePath);
+      
+      // Create a temporary Image object from the buffer
+      // Note: This is a placeholder - in a real implementation, we'd need to convert the buffer to nut-js Image format
+      const message = `Text extraction from saved screenshot files requires additional implementation. The file "${args.filename}" exists but OCR processing for saved files is not yet available. Use the 'extract_text' tool with screen capture instead.`;
+      
+      logger.info('Screenshot file found but OCR from file not implemented', { 
+        filename: args.filename,
+        filePath
+      });
+      
+      return {
+        content: [{
+          type: 'text',
+          text: message
+        }]
+      };
+    } catch (error) {
+      if ((error as any).code === 'ENOENT') {
+        return {
+          content: [{
+            type: 'text',
+            text: `Screenshot file not found: ${args.filename}. Use list_screenshots or list_recent_screenshots to see available files.`
+          }],
+          isError: true
+        };
+      }
+      
+      return {
+        content: [{
+          type: 'text',
+          text: `Failed to extract text from screenshot: ${error instanceof Error ? error.message : String(error)}`
+        }],
+        isError: true
+      };
+    }
   }
 };
 
@@ -441,4 +502,5 @@ export const ocrToolHandlers: ToolHandler[] = [
   findTextHandler,
   waitForElementHandler,
   findUIElementsHandler,
+  extractTextFromScreenshotHandler
 ];

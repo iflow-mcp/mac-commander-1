@@ -1,4 +1,5 @@
-import { createWorker, Worker } from 'tesseract.js';
+import { createWorker } from 'tesseract.js';
+import type { Worker } from 'tesseract.js';
 import { logger } from '../logger.js';
 import { OCRError, TimeoutError } from '../errors.js';
 import { getPerformanceMonitor } from './performance-monitor.js';
@@ -529,7 +530,7 @@ export class OCRWorkerPool {
    */
   private startTaskProcessing(): void {
     const processLoop = () => {
-      if (!this.isRunning) return;
+      if (!this.isRunning) {return;}
       
       this.processNextTask().catch(error => {
         logger.error('Error in task processing loop', error as Error);
@@ -547,7 +548,7 @@ export class OCRWorkerPool {
    */
   private startHealthChecking(): void {
     this.healthCheckInterval = setInterval(async () => {
-      if (!this.isRunning) return;
+      if (!this.isRunning) {return;}
 
       const unhealthyWorkers = Array.from(this.workers.entries())
         .filter(([_, state]) => !state.isHealthy)
@@ -590,7 +591,7 @@ export class OCRWorkerPool {
    */
   private startAutoScaling(): void {
     this.scaleInterval = setInterval(async () => {
-      if (!this.isRunning) return;
+      if (!this.isRunning) {return;}
 
       const metrics = this.getMetrics();
       

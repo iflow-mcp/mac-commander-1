@@ -1,11 +1,12 @@
-import { Image } from "@nut-tree-fork/nut-js";
-import { promises as fs } from "fs";
-import { join, dirname, basename, extname } from "path";
-import { tmpdir } from "os";
-import { extractTextFromImage, getTextLocations, TextLocation } from "./ocr-utils.js";
-import { imageToBase64, base64ToBuffer } from "./image-utils.js";
-import { logger } from "./logger.js";
-import { OCRError, FileSystemError } from "./errors.js";
+import { Image } from '@nut-tree-fork/nut-js';
+import { promises as fs } from 'fs';
+import { join, dirname, basename, extname } from 'path';
+import { tmpdir } from 'os';
+import { extractTextFromImage, getTextLocations } from './ocr-utils.js';
+import type { TextLocation } from './ocr-utils.js';
+import { imageToBase64, base64ToBuffer } from './image-utils.js';
+import { logger } from './logger.js';
+import { OCRError, FileSystemError } from './errors.js';
 
 /**
  * Interface for screenshot metadata
@@ -261,7 +262,7 @@ export class ScreenshotAnalyzer {
   private classifyUIElement(location: TextLocation): UIElement | null {
     const text = location.text.toLowerCase().trim();
     
-    if (!text) return null;
+    if (!text) {return null;}
     
     let type: UIElement['type'] = 'other';
     let clickable = false;

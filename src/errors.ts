@@ -1,5 +1,5 @@
 /**
- * Custom error classes for macOS Simulator MCP
+ * Custom error classes for Mac Commander MCP
  */
 
 export class MCPError extends Error {
@@ -71,9 +71,9 @@ export class AutomationError extends MCPError {
  * Helper function to determine if an error is retryable
  */
 export function isRetryableError(error: Error): boolean {
-  if (error instanceof TimeoutError) return true;
-  if (error instanceof ScreenCaptureError) return true;
-  if (error instanceof OCRError) return true;
+  if (error instanceof TimeoutError) {return true;}
+  if (error instanceof ScreenCaptureError) {return true;}
+  if (error instanceof OCRError) {return true;}
   if (error instanceof AutomationError) {
     // Some automation errors might be retryable
     return error.message.includes('temporary') || error.message.includes('busy');

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { screen, getWindows, getActiveWindow, windowWithTitle } from '@nut-tree-fork/nut-js';
-import { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js';
+import type { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js';
 import { logger } from '../logger.js';
 import { ensurePermissions } from '../permissions.js';
 import { withRetry } from '../retry.js';
@@ -12,15 +12,15 @@ const ListWindowsToolSchema = z.object({});
 const GetActiveWindowToolSchema = z.object({});
 
 const FindWindowToolSchema = z.object({
-  title: z.string().describe("Partial window title to search for"),
+  title: z.string().describe('Partial window title to search for')
 });
 
 const FocusWindowToolSchema = z.object({
-  title: z.string().describe("Partial window title to focus"),
+  title: z.string().describe('Partial window title to focus')
 });
 
 const GetWindowInfoToolSchema = z.object({
-  title: z.string().describe("Partial window title to get info for"),
+  title: z.string().describe('Partial window title to get info for')
 });
 
 /**
@@ -47,35 +47,35 @@ export const listWindowsHandler: ToolHandler = {
               height: region.height,
               center: {
                 x: region.left + region.width / 2,
-                y: region.top + region.height / 2,
-              },
+                y: region.top + region.height / 2
+              }
             };
           } catch (e) {
             return {
-              title: "Unknown",
-              error: e instanceof Error ? e.message : String(e),
+              title: 'Unknown',
+              error: e instanceof Error ? e.message : String(e)
             };
           }
         })
       );
       
-      const validWindows = windowList.filter(w => !w.error && w.title !== "Unknown");
+      const validWindows = windowList.filter(w => !w.error && w.title !== 'Unknown');
       
       logger.info(`Listed ${validWindows.length} windows`);
       
       return {
         content: [{
-          type: "text",
-          text: JSON.stringify(validWindows, null, 2),
-        }],
+          type: 'text',
+          text: JSON.stringify(validWindows, null, 2)
+        }]
       };
     } catch (error) {
       return {
         content: [{
-          type: "text",
-          text: `Failed to list windows: ${error instanceof Error ? error.message : String(error)}`,
+          type: 'text',
+          text: `Failed to list windows: ${error instanceof Error ? error.message : String(error)}`
         }],
-        isError: true,
+        isError: true
       };
     }
   }
@@ -97,7 +97,7 @@ export const getActiveWindowHandler: ToolHandler = {
       
       return {
         content: [{
-          type: "text",
+          type: 'text',
           text: JSON.stringify({
             title,
             x: region.left,
@@ -106,18 +106,18 @@ export const getActiveWindowHandler: ToolHandler = {
             height: region.height,
             center: {
               x: region.left + region.width / 2,
-              y: region.top + region.height / 2,
-            },
-          }, null, 2),
-        }],
+              y: region.top + region.height / 2
+            }
+          }, null, 2)
+        }]
       };
     } catch (error) {
       return {
         content: [{
-          type: "text",
-          text: `Failed to get active window: ${error instanceof Error ? error.message : String(error)}`,
+          type: 'text',
+          text: `Failed to get active window: ${error instanceof Error ? error.message : String(error)}`
         }],
-        isError: true,
+        isError: true
       };
     }
   }
@@ -153,7 +153,7 @@ export const findWindowHandler: ToolHandler = {
       
       return {
         content: [{
-          type: "text",
+          type: 'text',
           text: JSON.stringify({
             found: true,
             title: args.title,
@@ -163,18 +163,18 @@ export const findWindowHandler: ToolHandler = {
             height: region.height,
             center: {
               x: region.left + region.width / 2,
-              y: region.top + region.height / 2,
-            },
-          }, null, 2),
-        }],
+              y: region.top + region.height / 2
+            }
+          }, null, 2)
+        }]
       };
     } catch (error) {
       if (error instanceof WindowNotFoundError) {
         return {
           content: [{
-            type: "text",
-            text: error.message,
-          }],
+            type: 'text',
+            text: error.message
+          }]
         };
       }
       throw error;
@@ -221,9 +221,9 @@ export const focusWindowHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
-        text: `Focused window: "${args.title}"`,
-      }],
+        type: 'text',
+        text: `Focused window: "${args.title}"`
+      }]
     };
   },
   
@@ -252,7 +252,7 @@ export const getWindowInfoHandler: ToolHandler = {
       
       return {
         content: [{
-          type: "text",
+          type: 'text',
           text: JSON.stringify({
             title,
             x: region.left,
@@ -261,18 +261,18 @@ export const getWindowInfoHandler: ToolHandler = {
             height: region.height,
             center: {
               x: region.left + region.width / 2,
-              y: region.top + region.height / 2,
-            },
-          }, null, 2),
-        }],
+              y: region.top + region.height / 2
+            }
+          }, null, 2)
+        }]
       };
     } catch (error) {
       return {
         content: [{
-          type: "text",
-          text: `Failed to get window info for "${args.title}": ${error instanceof Error ? error.message : String(error)}`,
+          type: 'text',
+          text: `Failed to get window info for "${args.title}": ${error instanceof Error ? error.message : String(error)}`
         }],
-        isError: true,
+        isError: true
       };
     }
   }
@@ -284,5 +284,5 @@ export const windowToolHandlers: ToolHandler[] = [
   getActiveWindowHandler,
   findWindowHandler,
   focusWindowHandler,
-  getWindowInfoHandler,
+  getWindowInfoHandler
 ];

@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# macOS Simulator MCP Server Installation Script
+# Mac Commander MCP Server Installation Script
 # This script helps you install and configure the MCP server
 
 set -e
 
-echo "🤖 macOS Simulator MCP Server Installer"
+echo "🤖 Mac Commander MCP Server Installer"
 echo "========================================"
 echo ""
 
@@ -48,7 +48,7 @@ echo ""
 echo "   For Claude Desktop (~/.config/claude/claude_desktop_config.json):"
 echo '   {'
 echo '     "mcpServers": {'
-echo '       "macos-simulator": {'
+echo '       "mac-commander": {'
 echo '         "command": "node",'
 echo "         \"args\": [\"$FULL_PATH\"]"
 echo '       }'

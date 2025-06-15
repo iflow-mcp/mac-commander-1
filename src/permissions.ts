@@ -118,7 +118,7 @@ export async function openPermissionSettings(permission: 'screenRecording' | 'ac
  */
 export function getPermissionInstructions(): string {
   return `
-To use macOS Simulator MCP, you need to grant the following permissions:
+To use Mac Commander MCP, you need to grant the following permissions:
 
 1. Screen Recording Permission:
    - Open System Preferences > Security & Privacy > Privacy

@@ -5,11 +5,13 @@ import {
   MovingAverage, 
   ExponentialMovingAverage, 
   ThresholdMonitor, 
-  ThresholdViolation,
   PerformanceReportGenerator,
-  PerformanceReport,
   PerformanceUtils,
   calculatePercentiles
+} from '../utils/performance-utils.js';
+import type {
+  ThresholdViolation,
+  PerformanceReport
 } from '../utils/performance-utils.js';
 
 /**
@@ -99,7 +101,7 @@ export interface PerformanceMonitorConfig {
 }
 
 /**
- * Comprehensive performance monitoring system for macOS Simulator MCP server
+ * Comprehensive performance monitoring system for Mac Commander MCP server
  */
 export class PerformanceMonitor extends EventEmitter {
   private static instance: PerformanceMonitor | null = null;
@@ -349,7 +351,7 @@ export class PerformanceMonitor extends EventEmitter {
 
     logger.debug('Cache metrics recorded', { 
       cacheName, 
-      hitRate: (hitRate * 100).toFixed(1) + '%',
+      hitRate: `${(hitRate * 100).toFixed(1)  }%`,
       totalRequests
     });
   }
@@ -578,8 +580,8 @@ export class PerformanceMonitor extends EventEmitter {
     this.thresholdMonitors.get('memory_usage')?.check(memoryUsagePercent);
 
     logger.debug('Resource metrics collected', {
-      cpuUsage: cpuUsagePercent.toFixed(1) + '%',
-      memoryUsage: memoryUsagePercent.toFixed(1) + '%',
+      cpuUsage: `${cpuUsagePercent.toFixed(1)  }%`,
+      memoryUsage: `${memoryUsagePercent.toFixed(1)  }%`,
       loadAverage: loadAverages[0].toFixed(2)
     });
   }
@@ -608,7 +610,7 @@ export class PerformanceMonitor extends EventEmitter {
   private updateToolMetrics(metrics: ToolExecutionMetrics): void {
     const { executionTimes, successCount, errorCount } = metrics;
     
-    if (executionTimes.length === 0) return;
+    if (executionTimes.length === 0) {return;}
 
     // Calculate average execution time
     metrics.averageExecutionTime = executionTimes.reduce((sum, time) => sum + time, 0) / executionTimes.length;
@@ -644,7 +646,7 @@ export class PerformanceMonitor extends EventEmitter {
 
   private checkErrorRateThresholds(toolName: string, metrics: ToolExecutionMetrics): void {
     const totalOperations = metrics.successCount + metrics.errorCount;
-    if (totalOperations === 0) return;
+    if (totalOperations === 0) {return;}
 
     const errorRate = metrics.errorCount / totalOperations;
     const monitorKey = `error_rate_${toolName}`;
@@ -702,7 +704,7 @@ export class PerformanceMonitor extends EventEmitter {
 
     for (const metrics of this.toolMetrics.values()) {
       const totalOps = metrics.successCount + metrics.errorCount;
-      if (totalOps === 0) continue;
+      if (totalOps === 0) {continue;}
 
       const errorRate = metrics.errorCount / totalOps;
       const avgTime = metrics.averageExecutionTime;
@@ -716,8 +718,8 @@ export class PerformanceMonitor extends EventEmitter {
       }
     }
 
-    if (criticalCount > 0) return 'critical';
-    if (warningCount > 0) return 'warning';
+    if (criticalCount > 0) {return 'critical';}
+    if (warningCount > 0) {return 'warning';}
     return 'healthy';
   }
 
@@ -747,7 +749,7 @@ export class PerformanceMonitor extends EventEmitter {
       }
     }
 
-    if (lowHitRateCount > this.cacheMetrics.size / 2) return 'warning';
+    if (lowHitRateCount > this.cacheMetrics.size / 2) {return 'warning';}
     return 'healthy';
   }
 
@@ -763,20 +765,20 @@ export class PerformanceMonitor extends EventEmitter {
       }
     }
 
-    if (criticalQueues > 0) return 'critical';
-    if (warningQueues > 0) return 'warning';
+    if (criticalQueues > 0) {return 'critical';}
+    if (warningQueues > 0) {return 'warning';}
     return 'healthy';
   }
 
   private assessOCRHealth(): 'healthy' | 'warning' | 'critical' {
     const workers = Array.from(this.ocrMetrics.values());
-    if (workers.length === 0) return 'healthy';
+    if (workers.length === 0) {return 'healthy';}
 
     const unhealthyWorkers = workers.filter(w => !w.isHealthy).length;
     const unhealthyRatio = unhealthyWorkers / workers.length;
 
-    if (unhealthyRatio >= 0.5) return 'critical';
-    if (unhealthyRatio > 0) return 'warning';
+    if (unhealthyRatio >= 0.5) {return 'critical';}
+    if (unhealthyRatio > 0) {return 'warning';}
     return 'healthy';
   }
 

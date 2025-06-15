@@ -351,7 +351,7 @@ export class PerformanceReportGenerator {
     const recommendations: string[] = [];
 
     for (const [metricName, values] of metrics.entries()) {
-      if (values.length === 0) continue;
+      if (values.length === 0) {continue;}
 
       const total = values.reduce((sum, val) => sum + val, 0);
       const average = total / values.length;
@@ -512,7 +512,7 @@ export const PerformanceUtils = {
    * Calculate standard deviation
    */
   standardDeviation(values: number[]): number {
-    if (values.length === 0) return 0;
+    if (values.length === 0) {return 0;}
     
     const mean = values.reduce((sum, val) => sum + val, 0) / values.length;
     const squaredDiffs = values.map(val => Math.pow(val - mean, 2));
@@ -525,10 +525,10 @@ export const PerformanceUtils = {
    * Calculate coefficient of variation (relative standard deviation)
    */
   coefficientOfVariation(values: number[]): number {
-    if (values.length === 0) return 0;
+    if (values.length === 0) {return 0;}
     
     const mean = values.reduce((sum, val) => sum + val, 0) / values.length;
-    if (mean === 0) return 0;
+    if (mean === 0) {return 0;}
     
     const stdDev = this.standardDeviation(values);
     return stdDev / mean;
@@ -538,12 +538,12 @@ export const PerformanceUtils = {
    * Detect anomalies using z-score
    */
   detectAnomalies(values: number[], threshold: number = 2): number[] {
-    if (values.length < 3) return [];
+    if (values.length < 3) {return [];}
     
     const mean = values.reduce((sum, val) => sum + val, 0) / values.length;
     const stdDev = this.standardDeviation(values);
     
-    if (stdDev === 0) return [];
+    if (stdDev === 0) {return [];}
     
     return values.filter(val => Math.abs((val - mean) / stdDev) > threshold);
   },
@@ -552,7 +552,7 @@ export const PerformanceUtils = {
    * Calculate throughput (operations per second)
    */
   calculateThroughput(operationCount: number, durationMs: number): number {
-    if (durationMs === 0) return 0;
+    if (durationMs === 0) {return 0;}
     return (operationCount * 1000) / durationMs;
   },
 
@@ -560,9 +560,9 @@ export const PerformanceUtils = {
    * Format duration to human readable string
    */
   formatDuration(ms: number): string {
-    if (ms < 1000) return `${ms.toFixed(1)}ms`;
-    if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-    if (ms < 3600000) return `${(ms / 60000).toFixed(1)}m`;
+    if (ms < 1000) {return `${ms.toFixed(1)}ms`;}
+    if (ms < 60000) {return `${(ms / 1000).toFixed(1)}s`;}
+    if (ms < 3600000) {return `${(ms / 60000).toFixed(1)}m`;}
     return `${(ms / 3600000).toFixed(1)}h`;
   },
 

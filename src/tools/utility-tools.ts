@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { screen, Region } from '@nut-tree-fork/nut-js';
-import { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js';
+import type { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js';
 import { logger } from '../logger.js';
 import { ensurePermissions } from '../permissions.js';
 import { withRetry } from '../retry.js';
@@ -10,27 +10,27 @@ import { getPerformanceMonitor } from '../core/performance-monitor.js';
 
 // Schema definitions
 const WaitToolSchema = z.object({
-  milliseconds: z.number().describe("Number of milliseconds to wait"),
+  milliseconds: z.number().describe('Number of milliseconds to wait')
 });
 
 const DiagnosticToolSchema = z.object({});
 
 const CheckForErrorsToolSchema = z.object({
   region: z.object({
-    x: z.number().describe("X coordinate of the region"),
-    y: z.number().describe("Y coordinate of the region"),
-    width: z.number().describe("Width of the region"),
-    height: z.number().describe("Height of the region"),
-  }).optional().describe("Optional specific region to check for errors"),
+    x: z.number().describe('X coordinate of the region'),
+    y: z.number().describe('Y coordinate of the region'),
+    width: z.number().describe('Width of the region'),
+    height: z.number().describe('Height of the region')
+  }).optional().describe('Optional specific region to check for errors')
 });
 
 const GetScreenInfoToolSchema = z.object({});
 
 const PerformanceDashboardToolSchema = z.object({
-  includeMetrics: z.boolean().optional().describe("Include detailed metrics in the response (default: true)"),
-  includeRecommendations: z.boolean().optional().describe("Include optimization recommendations (default: true)"),
-  includeHistory: z.boolean().optional().describe("Include performance history and trends (default: false)"),
-  timeRangeMs: z.number().optional().describe("Time range for trends in milliseconds (default: 1 hour)"),
+  includeMetrics: z.boolean().optional().describe('Include detailed metrics in the response (default: true)'),
+  includeRecommendations: z.boolean().optional().describe('Include optimization recommendations (default: true)'),
+  includeHistory: z.boolean().optional().describe('Include performance history and trends (default: false)'),
+  timeRangeMs: z.number().optional().describe('Time range for trends in milliseconds (default: 1 hour)')
 });
 
 // Initialize error detector
@@ -49,9 +49,9 @@ export const waitHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
-        text: `Waited for ${args.milliseconds}ms`,
-      }],
+        type: 'text',
+        text: `Waited for ${args.milliseconds}ms`
+      }]
     };
   }
 };
@@ -69,9 +69,9 @@ export const diagnosticHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
-        text: JSON.stringify(report, null, 2),
-      }],
+        type: 'text',
+        text: JSON.stringify(report, null, 2)
+      }]
     };
   }
 };
@@ -118,16 +118,16 @@ export const checkForErrorsHandler: ToolHandler = {
     if (errors.length === 0) {
       return {
         content: [{
-          type: "text",
-          text: "No errors detected on screen",
-        }],
+          type: 'text',
+          text: 'No errors detected on screen'
+        }]
       };
     } else {
       return {
         content: [{
-          type: "text",
-          text: `Detected ${errors.length} potential error(s):\n${errors.map(e => `- ${e.pattern.name}: ${e.pattern.description}`).join("\n")}`,
-        }],
+          type: 'text',
+          text: `Detected ${errors.length} potential error(s):\n${errors.map(e => `- ${e.pattern.name}: ${e.pattern.description}`).join('\n')}`
+        }]
       };
     }
   },
@@ -151,12 +151,12 @@ export const getScreenInfoHandler: ToolHandler = {
     
     return {
       content: [{
-        type: "text",
+        type: 'text',
         text: JSON.stringify({
           width: screenWidth,
-          height: screenHeight,
-        }, null, 2),
-      }],
+          height: screenHeight
+        }, null, 2)
+      }]
     };
   }
 };
@@ -184,7 +184,7 @@ export const performanceDashboardHandler: ToolHandler = {
       // Prepare response object
       const response: any = {
         timestamp: Date.now(),
-        systemHealth: dashboardData.systemHealth,
+        systemHealth: dashboardData.systemHealth
       };
       
       if (includeMetrics) {
@@ -271,9 +271,9 @@ export const performanceDashboardHandler: ToolHandler = {
       
       return {
         content: [{
-          type: "text",
-          text: JSON.stringify(response, null, 2),
-        }],
+          type: 'text',
+          text: JSON.stringify(response, null, 2)
+        }]
       };
       
     } catch (error) {
@@ -281,14 +281,14 @@ export const performanceDashboardHandler: ToolHandler = {
       
       return {
         content: [{
-          type: "text",
+          type: 'text',
           text: JSON.stringify({
-            error: "Performance monitoring not available",
+            error: 'Performance monitoring not available',
             message: error instanceof Error ? error.message : String(error),
             timestamp: Date.now()
-          }, null, 2),
+          }, null, 2)
         }],
-        isError: true,
+        isError: true
       };
     }
   }
@@ -300,5 +300,5 @@ export const utilityToolHandlers: ToolHandler[] = [
   diagnosticHandler,
   checkForErrorsHandler,
   getScreenInfoHandler,
-  performanceDashboardHandler,
+  performanceDashboardHandler
 ];

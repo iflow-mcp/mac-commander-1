@@ -56,7 +56,7 @@ jobs:
         prerelease: false
         generate_release_notes: true
         body: |
-          ## macOS Simulator MCP ${{ github.ref_name }}
+          ## Mac Commander MCP ${{ github.ref_name }}
           
           ### Installation
           

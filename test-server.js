@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Test script for macOS Simulator MCP Server
+ * Test script for Mac Commander MCP Server
  * This demonstrates how to test the server locally
  */
 
@@ -13,7 +13,7 @@ const rl = readline.createInterface({
   output: process.stdout
 });
 
-console.log('Starting macOS Simulator MCP Server test...\n');
+console.log('Starting Mac Commander MCP Server test...\n');
 
 // Start the server
 const server = spawn('node', ['build/index.js'], {

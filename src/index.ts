@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
+  ListToolsRequestSchema
+} from '@modelcontextprotocol/sdk/types.js';
 import { ToolRegistry } from './core/tool-registry.js';
 import { ExecutionContextImpl } from './core/execution-context.js';
 import { logger } from './logger.js';
@@ -24,13 +24,13 @@ import { utilityToolHandlers } from './tools/utility-tools.js';
 // Create server instance
 const server = new Server(
   {
-    name: "mac-commander",
-    version: "0.1.0",
+    name: 'mac-commander',
+    version: '0.1.0'
   },
   {
     capabilities: {
-      tools: {},
-    },
+      tools: {}
+    }
   }
 );
 
@@ -58,14 +58,14 @@ async function registerAllTools() {
 }
 
 // Setup signal handlers
-process.on("SIGINT", async () => {
-  logger.info("Received SIGINT, shutting down gracefully...");
+process.on('SIGINT', async () => {
+  logger.info('Received SIGINT, shutting down gracefully...');
   await cleanup();
   process.exit(0);
 });
 
-process.on("SIGTERM", async () => {
-  logger.info("Received SIGTERM, shutting down gracefully...");
+process.on('SIGTERM', async () => {
+  logger.info('Received SIGTERM, shutting down gracefully...');
   await cleanup();
   process.exit(0);
 });
@@ -73,29 +73,29 @@ process.on("SIGTERM", async () => {
 // Cleanup function
 async function cleanup() {
   try {
-    logger.info("Starting cleanup...");
+    logger.info('Starting cleanup...');
     
     // Stop performance monitoring
     try {
       const performanceMonitor = getPerformanceMonitor();
       performanceMonitor.stop();
       performanceMonitor.cleanup();
-      logger.info("Performance monitoring stopped");
+      logger.info('Performance monitoring stopped');
     } catch (error) {
-      logger.warn("Error stopping performance monitor", error as Error);
+      logger.warn('Error stopping performance monitor', error as Error);
     }
     
     await terminateOCR();
-    logger.info("Cleanup completed");
+    logger.info('Cleanup completed');
   } catch (error) {
-    logger.error("Error during cleanup", error as Error);
+    logger.error('Error during cleanup', error as Error);
   }
 }
 
 // Handle list tools request
 server.setRequestHandler(ListToolsRequestSchema, async () => {
   return {
-    tools: toolRegistry.getToolsInfo(),
+    tools: toolRegistry.getToolsInfo()
   };
 });
 
@@ -153,22 +153,22 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       return {
         content: [
           {
-            type: "text",
-            text: getUserFriendlyErrorMessage(error),
-          },
+            type: 'text',
+            text: getUserFriendlyErrorMessage(error)
+          }
         ],
-        isError: true,
+        isError: true
       };
     }
     
     return {
       content: [
         {
-          type: "text",
-          text: `Error executing ${toolName}: ${error instanceof Error ? error.message : String(error)}`,
-        },
+          type: 'text',
+          text: `Error executing ${toolName}: ${error instanceof Error ? error.message : String(error)}`
+        }
       ],
-      isError: true,
+      isError: true
     };
   } finally {
     // Always clean up context
@@ -179,7 +179,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 // Main function
 async function main() {
   try {
-    logger.info("Starting macOS Simulator MCP server...");
+    logger.info('Starting Mac Commander MCP server...');
     
     // Initialize performance monitoring
     try {
@@ -202,7 +202,7 @@ async function main() {
       });
       
       performanceMonitor.start();
-      logger.info("Performance monitoring started");
+      logger.info('Performance monitoring started');
       
       // Set up alert handling
       performanceMonitor.on('thresholdViolation', ({ metricName, violation }) => {
@@ -215,7 +215,7 @@ async function main() {
       });
       
     } catch (error) {
-      logger.warn("Could not initialize performance monitoring", error as Error);
+      logger.warn('Could not initialize performance monitoring', error as Error);
     }
     
     // Initialize temp folder for screenshots
@@ -230,15 +230,15 @@ async function main() {
     // Connect server to transport
     await server.connect(transport);
     
-    logger.info("macOS Simulator MCP server running with performance monitoring");
+    logger.info('Mac Commander MCP server running with performance monitoring');
   } catch (error) {
-    logger.error("Failed to start server", error as Error);
+    logger.error('Failed to start server', error as Error);
     process.exit(1);
   }
 }
 
 // Start the server
 main().catch((error) => {
-  logger.error("Fatal error", error as Error);
+  logger.error('Fatal error', error as Error);
   process.exit(1);
 });

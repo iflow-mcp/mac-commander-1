@@ -1,7 +1,7 @@
-import { Image } from "@nut-tree-fork/nut-js";
-import { promises as fs } from "fs";
-import { createCanvas, ImageData } from "canvas";
-import { Buffer } from "buffer";
+import { Image } from '@nut-tree-fork/nut-js';
+import { promises as fs } from 'fs';
+import { createCanvas, ImageData } from 'canvas';
+import { Buffer } from 'buffer';
 
 export async function imageToBase64(image: Image): Promise<string> {
   try {

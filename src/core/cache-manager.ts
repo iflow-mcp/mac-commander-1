@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { logger } from '../logger.js';
-import { CacheManager, TimedCache } from './types.js';
+import type { CacheManager, TimedCache } from './types.js';
 import { getPerformanceMonitor } from './performance-monitor.js';
 
 /**
@@ -146,7 +146,7 @@ class TimedCacheImpl<T> implements TimedCache<T> {
         stats.evictionCount,
         stats.size
       );
-    } catch (error) {
+    } catch (_error) {
       // Ignore errors if performance monitor is not available
     }
   }
@@ -244,7 +244,7 @@ export class CacheManagerImpl implements CacheManager {
    * Generate a cache key for region-based operations
    */
   static generateRegionKey(region?: { x: number; y: number; width: number; height: number }): string {
-    if (!region) return 'fullscreen';
+    if (!region) {return 'fullscreen';}
     return `${region.x},${region.y},${region.width},${region.height}`;
   }
   
@@ -303,7 +303,7 @@ export class CacheManagerImpl implements CacheManager {
           stats.size
         );
       }
-    } catch (error) {
+    } catch (_error) {
       // Ignore errors if performance monitor is not available
       logger.debug('Performance monitor not available for cache metrics reporting');
     }

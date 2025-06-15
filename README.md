@@ -188,7 +188,7 @@ You should see the server start and respond to test commands.
 ```json
 {
   "mcpServers": {
-    "macos-simulator": {
+    "mac-commander": {
       "command": "node",
       "args": ["/FULL/PATH/TO/mac-commander/build/index.js"]
     }
@@ -202,7 +202,7 @@ You should see the server start and respond to test commands.
 ```json
 {
   "mcpServers": {
-    "macos-simulator": {
+    "mac-commander": {
       "command": "node",
       "args": ["/Users/yourname/Developer/mac-commander/build/index.js"]
     }
@@ -222,7 +222,7 @@ You should see the server start and respond to test commands.
 mkdir -p .claude
 echo '{
   "mcpServers": {
-    "macos-simulator": {
+    "mac-commander": {
       "command": "node",
       "args": ["/FULL/PATH/TO/mac-commander/build/index.js"]
     }
@@ -241,7 +241,7 @@ claude
 1. **Open Cursor** and go to **Settings** → **Cursor Settings** → **MCP**
 2. **Click "Add new global MCP server"**
 3. **Add the configuration**:
-   - **Name**: `macos-simulator`
+   - **Name**: `mac-commander`
    - **Command**: `node`
    - **Args**: `/FULL/PATH/TO/mac-commander/build/index.js`
 
@@ -250,7 +250,7 @@ Or create `~/.cursor/mcp.json`:
 ```json
 {
   "mcpServers": {
-    "macos-simulator": {
+    "mac-commander": {
       "command": "node",
       "args": ["/FULL/PATH/TO/mac-commander/build/index.js"]
     }
