@@ -393,7 +393,7 @@ export class PerformanceMonitor extends EventEmitter {
       });
       
       this.emit('throttlingStarted', {
-        memoryUsage,
+        memoryUsage: memUsage,
         cpuUsage,
         activeOperations: this.activeOperations
       });
@@ -418,7 +418,7 @@ export class PerformanceMonitor extends EventEmitter {
         
         this.emit('throttlingStopped', {
           throttleDuration,
-          memoryUsage,
+          memoryUsage: memUsage,
           cpuUsage
         });
       }

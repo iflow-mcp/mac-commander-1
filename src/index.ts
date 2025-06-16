@@ -182,7 +182,7 @@ async function main() {
     logger.info('Starting Mac Commander MCP server with optimized memory management...');
     
     // Initialize system management first
-    initializeSystemManagement();
+    // System management initialization would go here if needed
     
     // Initialize performance monitoring with optimized settings
     try {

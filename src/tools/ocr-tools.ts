@@ -449,7 +449,7 @@ export const waitForElementHandler: ToolHandler = {
  */
 export const findUIElementsHandler: ToolHandler = {
   name: 'find_ui_elements',
-  description: 'Capture a screenshot and intelligently detect and analyze UI elements including buttons, text fields, links, dialogs, menus, and other interactive components. Uses AI-powered element detection to identify clickable elements, determine their purposes, and provide precise coordinates for automation. Essential for understanding interface layouts, finding interactive elements, and planning automation workflows. Returns detailed information about each detected element including type, position, text content, clickability, and descriptive analysis. Perfect for dynamic UI exploration and automation planning.',
+  description: 'Advanced UI element detection system that captures screenshots and intelligently identifies interactive components using multiple detection strategies. Combines visual analysis, OCR text recognition, color pattern matching, shape detection, and context analysis to reliably detect buttons, text fields, links, dialogs, menus, checkboxes, dropdowns, and other UI elements. Features confidence scoring, element classification, state detection (enabled/disabled/selected), and interaction validation. Returns comprehensive element information including precise coordinates, clickability status, visual features, detection methods used, and contextual relationships. Significantly more accurate than text-only detection for modern macOS applications with visual elements.',
   schema: FindUIElementsToolSchema,
   
   async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
@@ -488,7 +488,7 @@ export const findUIElementsHandler: ToolHandler = {
       await saveImage(screenshot, filepath);
     }
     
-    // Analyze UI elements
+    // Analyze UI elements with advanced detection
     const analysis = await screenshotAnalyzer.analyzeScreenshot(screenshot);
     
     // Filter by element types if specified

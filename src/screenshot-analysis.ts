@@ -7,6 +7,7 @@ import type { TextLocation } from './ocr-utils.js';
 import { imageToBase64, base64ToBuffer } from './image-utils.js';
 import { logger } from './logger.js';
 import { OCRError, FileSystemError } from './errors.js';
+import { uiElementDetector, type UIElement as DetectedUIElement, type DetectionConfig } from './ui-element-detection.js';
 
 /**
  * Interface for screenshot metadata
@@ -37,7 +38,8 @@ export interface ScreenshotAnalysis {
 }
 
 /**
- * Interface for UI elements detected in screenshots
+ * Interface for UI elements detected in screenshots (legacy compatibility)
+ * @deprecated Use DetectedUIElement from ui-element-detection.ts instead
  */
 export interface UIElement {
   type: 'button' | 'text_field' | 'link' | 'image' | 'icon' | 'dialog' | 'menu' | 'window' | 'other';
@@ -204,7 +206,7 @@ export class ScreenshotAnalyzer {
   /**
    * Analyze a screenshot comprehensively
    */
-  async analyzeScreenshot(image: Image): Promise<ScreenshotAnalysis> {
+  async analyzeScreenshot(image: Image, config?: Partial<DetectionConfig>): Promise<ScreenshotAnalysis> {
     try {
       logger.startTimer('screenshot_analysis');
       
@@ -215,17 +217,36 @@ export class ScreenshotAnalyzer {
       const extractedText = await extractTextFromImage(image);
       const textLocations = await getTextLocations(image);
       
-      // Detect UI elements
-      const detectedElements = await this.detectUIElements(textLocations);
+      // Use advanced UI element detection
+      const advancedElements = await uiElementDetector.detectUIElements(image);
+      
+      // Convert to legacy format for compatibility
+      const detectedElements = this.convertToLegacyFormat(advancedElements);
+      
+      // Fallback to legacy detection if advanced detection finds few elements
+      if (detectedElements.length < 3) {
+        logger.info('Advanced detection found few elements, adding legacy detection results');
+        const legacyElements = await this.detectUIElementsLegacy(textLocations);
+        
+        // Merge results, preferring advanced detection
+        const combinedElements = this.mergeDetectionResults(detectedElements, legacyElements);
+        detectedElements.push(...combinedElements);
+      }
       
       // Generate summary
-      const summary = this.generateSummary(extractedText, detectedElements);
+      const summary = this.generateSummary(extractedText, detectedElements, advancedElements);
       
       // Update metadata with OCR info
       metadata.hasOCRData = true;
       metadata.textLength = extractedText.length;
       
       logger.endTimer('screenshot_analysis');
+      logger.info('Screenshot analysis completed', {
+        textLength: extractedText.length,
+        textLocations: textLocations.length,
+        detectedElements: detectedElements.length,
+        advancedElements: advancedElements.length
+      });
       
       return {
         metadata,
@@ -241,9 +262,48 @@ export class ScreenshotAnalyzer {
   }
 
   /**
-   * Detect UI elements from text locations
+   * Convert advanced UI elements to legacy format for compatibility
    */
-  private async detectUIElements(textLocations: TextLocation[]): Promise<UIElement[]> {
+  private convertToLegacyFormat(advancedElements: DetectedUIElement[]): UIElement[] {
+    return advancedElements.map(element => ({
+      type: element.type as UIElement['type'],
+      text: element.text,
+      x: element.x,
+      y: element.y,
+      width: element.width,
+      height: element.height,
+      confidence: element.confidence,
+      clickable: element.clickable,
+      description: element.description
+    }));
+  }
+
+  /**
+   * Merge detection results, avoiding duplicates
+   */
+  private mergeDetectionResults(advanced: UIElement[], legacy: UIElement[]): UIElement[] {
+    const merged: UIElement[] = [];
+    
+    for (const legacyElement of legacy) {
+      // Check if this element is already covered by advanced detection
+      const isDuplicate = advanced.some(advElement => 
+        Math.abs(advElement.x - legacyElement.x) < 20 &&
+        Math.abs(advElement.y - legacyElement.y) < 20 &&
+        advElement.type === legacyElement.type
+      );
+      
+      if (!isDuplicate) {
+        merged.push(legacyElement);
+      }
+    }
+    
+    return merged;
+  }
+
+  /**
+   * Detect UI elements from text locations (legacy method)
+   */
+  private async detectUIElementsLegacy(textLocations: TextLocation[]): Promise<UIElement[]> {
     const elements: UIElement[] = [];
     
     for (const location of textLocations) {
@@ -392,7 +452,7 @@ export class ScreenshotAnalyzer {
   /**
    * Generate a summary of the screenshot analysis
    */
-  private generateSummary(extractedText: string, elements: UIElement[]): string {
+  private generateSummary(extractedText: string, elements: UIElement[], advancedElements?: DetectedUIElement[]): string {
     const summary: string[] = [];
     
     // Text summary
@@ -421,6 +481,37 @@ export class ScreenshotAnalyzer {
       summary.push(`${clickableElements.length} clickable elements found.`);
     }
     
+    // Advanced detection summary
+    if (advancedElements && advancedElements.length > 0) {
+      const visualDetected = advancedElements.filter(e => e.detectionMethod.includes('visual_analysis')).length;
+      const interactiveElements = advancedElements.filter(e => e.interactive).length;
+      
+      if (visualDetected > 0) {
+        summary.push(`${visualDetected} elements detected through visual analysis.`);
+      }
+      if (interactiveElements > 0) {
+        summary.push(`${interactiveElements} interactive elements identified.`);
+      }
+      
+      // Detection method distribution
+      const methodCounts = advancedElements.reduce((counts, element) => {
+        element.detectionMethod.forEach(method => {
+          counts[method] = (counts[method] || 0) + 1;
+        });
+        return counts;
+      }, {} as Record<string, number>);
+      
+      const methodSummary = Object.entries(methodCounts)
+        .filter(([method, count]) => count > 0)
+        .map(([method, count]) => `${count} by ${method.replace('_', ' ')}`)
+        .slice(0, 3) // Limit to top 3 methods
+        .join(', ');
+      
+      if (methodSummary) {
+        summary.push(`Detection methods: ${methodSummary}.`);
+      }
+    }
+    
     // Key content detection
     if (extractedText.toLowerCase().includes('error')) {
       summary.push('⚠️ Error messages detected.');
@@ -430,6 +521,19 @@ export class ScreenshotAnalyzer {
     }
     if (elements.some(e => e.type === 'dialog')) {
       summary.push('📋 Dialog boxes present.');
+    }
+    
+    // UI state detection
+    if (advancedElements) {
+      const disabledElements = advancedElements.filter(e => e.state === 'disabled').length;
+      const selectedElements = advancedElements.filter(e => e.state === 'selected').length;
+      
+      if (disabledElements > 0) {
+        summary.push(`${disabledElements} disabled elements detected.`);
+      }
+      if (selectedElements > 0) {
+        summary.push(`${selectedElements} selected elements detected.`);
+      }
     }
     
     return summary.join(' ');

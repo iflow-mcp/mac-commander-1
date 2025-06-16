@@ -84,6 +84,12 @@ export class AutomationError extends MCPError {
   }
 }
 
+export class UIDetectionError extends MCPError {
+  constructor(message: string, details?: any) {
+    super(message, 'UI_DETECTION_ERROR', details);
+  }
+}
+
 /**
  * Helper function to determine if an error is retryable
  */
@@ -91,6 +97,7 @@ export function isRetryableError(error: Error): boolean {
   if (error instanceof TimeoutError) {return true;}
   if (error instanceof ScreenCaptureError) {return true;}
   if (error instanceof OCRError) {return true;}
+  if (error instanceof UIDetectionError) {return true;}
   if (error instanceof AutomationError) {
     // Some automation errors might be retryable
     const message = error.message.toLowerCase();
@@ -140,6 +147,10 @@ export function getUserFriendlyErrorMessage(error: Error): string {
   
   if (error instanceof AutomationError) {
     return `Automation failed: ${error.message}`;
+  }
+  
+  if (error instanceof UIDetectionError) {
+    return `UI element detection failed: ${error.message}`;
   }
   
   // Generic error
