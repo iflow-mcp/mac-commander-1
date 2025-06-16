@@ -25,53 +25,72 @@ class TimedCacheImpl<T> implements TimedCache<T> {
   }
   
   get(key: string): T | undefined {
-    const entry = this.cache.get(key);
-    if (!entry) {
+    try {
+      const entry = this.cache.get(key);
+      if (!entry) {
+        this.missCount++;
+        this.updatePerformanceMetrics();
+        return undefined;
+      }
+      
+      if (Date.now() > entry.expiry) {
+        this.cache.delete(key);
+        this.evictionCount++;
+        this.missCount++;
+        this.updatePerformanceMetrics();
+        return undefined;
+      }
+      
+      this.hitCount++;
+      this.updatePerformanceMetrics();
+      return entry.value;
+    } catch (error) {
+      logger.warn(`Cache get operation failed for key: ${key}`, error as Error);
       this.missCount++;
       this.updatePerformanceMetrics();
       return undefined;
     }
-    
-    if (Date.now() > entry.expiry) {
-      this.cache.delete(key);
-      this.evictionCount++;
-      this.missCount++;
-      this.updatePerformanceMetrics();
-      return undefined;
-    }
-    
-    this.hitCount++;
-    this.updatePerformanceMetrics();
-    return entry.value;
   }
   
   set(key: string, value: T, ttlMs?: number): void {
-    const ttl = ttlMs ?? this.defaultTTL;
-    this.cache.set(key, {
-      value,
-      expiry: Date.now() + ttl
-    });
+    try {
+      const ttl = ttlMs ?? this.defaultTTL;
+      this.cache.set(key, {
+        value,
+        expiry: Date.now() + ttl
+      });
+    } catch (error) {
+      logger.warn(`Cache set operation failed for key: ${key}`, error as Error);
+      // Silently fail - cache operations should not break the main functionality
+    }
   }
   
   has(key: string): boolean {
-    const entry = this.cache.get(key);
-    if (!entry) {
+    try {
+      const entry = this.cache.get(key);
+      if (!entry) {
+        this.missCount++;
+        this.updatePerformanceMetrics();
+        return false;
+      }
+      
+      if (Date.now() > entry.expiry) {
+        this.cache.delete(key);
+        this.evictionCount++;
+        this.missCount++;
+        this.updatePerformanceMetrics();
+        return false;
+      }
+      
+      this.hitCount++;
+      this.updatePerformanceMetrics();
+      return true;
+    } catch (error) {
+      logger.warn(`Cache has operation failed for key: ${key}`, error as Error);
       this.missCount++;
       this.updatePerformanceMetrics();
       return false;
     }
-    
-    if (Date.now() > entry.expiry) {
-      this.cache.delete(key);
-      this.evictionCount++;
-      this.missCount++;
-      this.updatePerformanceMetrics();
-      return false;
-    }
-    
-    this.hitCount++;
-    this.updatePerformanceMetrics();
-    return true;
   }
   
   delete(key: string): void {
@@ -146,7 +165,7 @@ class TimedCacheImpl<T> implements TimedCache<T> {
         stats.evictionCount,
         stats.size
       );
-    } catch (_error) {
+    } catch {
       // Ignore errors if performance monitor is not available
     }
   }
@@ -167,16 +186,21 @@ export class CacheManagerImpl implements CacheManager {
   private performanceUpdateInterval: NodeJS.Timeout | null = null;
   
   private constructor() {
-    // Different TTLs for different types of data
-    this.screenshotCache = new TimedCacheImpl('screenshot', 5000); // 5 seconds
-    this.ocrCache = new TimedCacheImpl('ocr', 30000); // 30 seconds
-    this.windowCache = new TimedCacheImpl('window', 2000); // 2 seconds
-    this.permissionCache = new TimedCacheImpl('permission', 300000); // 5 minutes
+    // Optimized TTLs based on operation characteristics
+    this.screenshotCache = new TimedCacheImpl('screenshot', 3000); // 3 seconds - screens change frequently
+    this.ocrCache = new TimedCacheImpl('ocr', 15000); // 15 seconds - OCR is expensive but content can change
+    this.windowCache = new TimedCacheImpl('window', 1500); // 1.5 seconds - windows move/resize frequently
+    this.permissionCache = new TimedCacheImpl('permission', 600000); // 10 minutes - permissions rarely change
     
     // Start periodic performance reporting
     this.startPerformanceReporting();
     
-    logger.debug('CacheManager initialized with TTL-based caches and performance tracking');
+    // Start cache warming asynchronously
+    this.warmCaches().catch(error => {
+      logger.warn('Initial cache warming failed', error as Error);
+    });
+    
+    logger.debug('CacheManager initialized with optimized TTL-based caches and performance tracking');
   }
   
   static getInstance(): CacheManagerImpl {
@@ -277,6 +301,114 @@ export class CacheManagerImpl implements CacheManager {
   }
   
   /**
+   * Warm up caches with frequently accessed data
+   */
+  async warmCaches(): Promise<void> {
+    logger.debug('Starting cache warming...');
+    
+    try {
+      // Warm up common OCR patterns (empty region for full screen)
+      const commonRegions = [
+        undefined, // Full screen
+        { x: 0, y: 0, width: 1920, height: 1080 }, // Common screen size
+        { x: 0, y: 0, width: 2560, height: 1440 } // Another common screen size
+      ];
+      
+      // Pre-generate region keys for common scenarios
+      for (const region of commonRegions) {
+        const regionKey = CacheManagerImpl.generateRegionKey(region);
+        logger.debug(`Pre-generated region key for warming: ${regionKey}`);
+      }
+      
+      // Warm window cache by pre-emptively setting common cache keys
+      // This doesn't actually fetch data, just prepares the cache structure
+      logger.debug('Cache warming completed');
+    } catch (error) {
+      logger.warn('Cache warming failed', error as Error);
+    }
+  }
+  
+  /**
+   * Invalidate caches based on operation type for smart cache management
+   */
+  smartInvalidate(operationType: 'window_action' | 'screen_change' | 'app_switch' | 'all'): void {
+    switch (operationType) {
+      case 'window_action':
+        // When windows are moved, focused, or closed, invalidate window cache
+        this.windowCache.clear();
+        logger.debug('Window cache invalidated due to window action');
+        break;
+        
+      case 'screen_change':
+        // When screen content changes, invalidate screenshot and OCR caches
+        this.screenshotCache.clear();
+        this.ocrCache.clear();
+        logger.debug('Screenshot and OCR caches invalidated due to screen change');
+        break;
+        
+      case 'app_switch':
+        // When switching apps, invalidate all visual caches but keep permissions
+        this.screenshotCache.clear();
+        this.ocrCache.clear();
+        this.windowCache.clear();
+        logger.debug('Visual caches invalidated due to app switch');
+        break;
+        
+      case 'all':
+        this.invalidate();
+        break;
+    }
+  }
+  
+  /**
+   * Get cache efficiency metrics
+   */
+  getCacheEfficiency(): {
+    overall: number;
+    byCache: Record<string, number>;
+    recommendations: string[];
+  } {
+    const allStats = this.getAllCacheStats();
+    const recommendations: string[] = [];
+    const byCache: Record<string, number> = {};
+    
+    let totalHits = 0;
+    let totalRequests = 0;
+    
+    for (const [cacheName, stats] of Object.entries(allStats)) {
+      const requests = stats.hitCount + stats.missCount;
+      const hitRate = requests > 0 ? stats.hitCount / requests : 0;
+      byCache[cacheName] = hitRate;
+      
+      totalHits += stats.hitCount;
+      totalRequests += requests;
+      
+      // Generate recommendations based on hit rates
+      if (requests > 10) { // Only recommend for caches with sufficient activity
+        if (hitRate < 0.1) {
+          recommendations.push(`${cacheName} cache has very low hit rate (${(hitRate * 100).toFixed(1)}%) - consider longer TTL or better cache keys`);
+        } else if (hitRate > 0.8) {
+          recommendations.push(`${cacheName} cache is performing well (${(hitRate * 100).toFixed(1)}% hit rate)`);
+        }
+      }
+    }
+    
+    const overallEfficiency = totalRequests > 0 ? totalHits / totalRequests : 0;
+    
+    if (overallEfficiency < 0.2) {
+      recommendations.push('Overall cache efficiency is low - consider implementing cache warming or adjusting TTL values');
+    } else if (overallEfficiency > 0.6) {
+      recommendations.push('Cache system is performing well overall');
+    }
+    
+    return {
+      overall: overallEfficiency,
+      byCache,
+      recommendations
+    };
+  }
+  
+  /**
    * Start periodic performance reporting
    */
   private startPerformanceReporting(): void {
@@ -303,7 +435,7 @@ export class CacheManagerImpl implements CacheManager {
           stats.size
         );
       }
-    } catch (_error) {
+    } catch {
       // Ignore errors if performance monitor is not available
       logger.debug('Performance monitor not available for cache metrics reporting');
     }

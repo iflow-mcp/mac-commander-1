@@ -5,6 +5,7 @@ import { logger } from '../logger.js';
 import { ensurePermissions } from '../permissions.js';
 import { withRetry } from '../retry.js';
 import { WindowNotFoundError } from '../errors.js';
+// import { CacheManagerImpl } from '../core/cache-manager.js';
 
 // Schema definitions
 const ListWindowsToolSchema = z.object({});
@@ -32,6 +33,16 @@ export const listWindowsHandler: ToolHandler = {
   schema: ListWindowsToolSchema,
   
   async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+    const windowCache = context.cacheManager.getWindowCache();
+    const cacheKey = 'list_windows';
+    
+    // Check cache first (short TTL since window list changes frequently)
+    const cachedResult = windowCache.get(cacheKey);
+    if (cachedResult) {
+      logger.info('Window list cache hit');
+      return cachedResult;
+    }
+    
     try {
       const windows = await getWindows();
       const windowList = await Promise.all(
@@ -63,20 +74,30 @@ export const listWindowsHandler: ToolHandler = {
       
       logger.info(`Listed ${validWindows.length} windows`);
       
-      return {
+      const result = {
         content: [{
           type: 'text',
           text: JSON.stringify(validWindows, null, 2)
         }]
       };
+      
+      // Cache the result (short TTL since window list changes)
+      windowCache.set(cacheKey, result, 1000); // 1 second
+      
+      return result;
     } catch (error) {
-      return {
+      const errorResult = {
         content: [{
           type: 'text',
           text: `Failed to list windows: ${error instanceof Error ? error.message : String(error)}`
         }],
         isError: true
       };
+      
+      // Don't cache errors for very long
+      windowCache.set(cacheKey, errorResult, 500); // 0.5 seconds
+      
+      return errorResult;
     }
   }
 };
@@ -89,7 +110,7 @@ export const getActiveWindowHandler: ToolHandler = {
   description: 'Retrieve detailed information about the currently focused/active window including its title, position, dimensions, and calculated center point. Essential for understanding current user context and determining which application is receiving input. Returns JSON with window title, x/y coordinates, width/height, and center coordinates for precise interaction. Useful for confirming correct window focus before automation actions, or for getting coordinates relative to the active window. Commonly used before click or type_text operations to ensure actions target the intended application. No parameters required.',
   schema: GetActiveWindowToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(_args: any, _context: ExecutionContext): Promise<ToolResult> {
     try {
       const activeWindow = await getActiveWindow();
       const title = await activeWindow.getTitle();
