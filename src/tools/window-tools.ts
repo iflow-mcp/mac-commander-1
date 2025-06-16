@@ -152,7 +152,7 @@ export const findWindowHandler: ToolHandler = {
   description: 'Search for and locate a specific window using partial title matching, returning detailed window information if found. Supports flexible partial matching - you don\'t need the exact full title. Essential for locating target applications before interaction. Returns JSON with found status, window title, position (x/y), dimensions (width/height), and center coordinates. Use list_windows first to discover available window titles, then use this tool to get precise information about your target window. Commonly followed by focus_window to bring the window to front, or used to get coordinates for region-specific screenshots or clicks. Requires accessibility permission on macOS.',
   schema: FindWindowToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     await ensurePermissions({ accessibility: true });
     
     try {
@@ -215,7 +215,7 @@ export const focusWindowHandler: ToolHandler = {
   description: 'Bring a specific window to the foreground and make it the active/focused window using partial title matching. Essential for directing keyboard and mouse input to the correct application. Supports flexible partial matching - you don\'t need the exact full title. After focusing, the target window will receive all subsequent keyboard input from type_text and key_press operations. Critical first step in most automation workflows to ensure actions target the intended application. Use list_windows or find_window first to identify available windows and their titles. Common workflow: list_windows → focus_window → interact with application. Requires accessibility permission on macOS.',
   schema: FocusWindowToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     await ensurePermissions({ accessibility: true });
     
     const window = await withRetry(
@@ -261,7 +261,7 @@ export const getWindowInfoHandler: ToolHandler = {
   description: 'Retrieve comprehensive information about a specific window using partial title matching, including precise positioning data and calculated center coordinates. Returns detailed JSON with window title, position (x/y), dimensions (width/height), and center point coordinates for precise interaction planning. More detailed than find_window, providing center coordinates which are essential for reliable clicking on window elements. Use when you need exact positioning data for clicking within a specific window, or for calculating relative coordinates for UI elements. Perfect for planning multi-step interactions within a particular application window. Supports partial title matching for flexibility.',
   schema: GetWindowInfoToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     try {
       const window = await screen.find(windowWithTitle(args.title));
       if (!window) {

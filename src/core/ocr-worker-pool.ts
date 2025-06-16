@@ -1,5 +1,4 @@
-import { createWorker } from 'tesseract.js';
-import type { Worker } from 'tesseract.js';
+import { createWorker, type Worker } from 'tesseract.js';
 import { logger } from '../logger.js';
 import { OCRError, TimeoutError } from '../errors.js';
 import { getPerformanceMonitor } from './performance-monitor.js';
@@ -283,7 +282,7 @@ export class OCRWorkerPool {
       });
 
       // Try to process immediately if possible
-      this.processNextTask();
+      void this.processNextTask();
     });
   }
 
@@ -406,7 +405,7 @@ export class OCRWorkerPool {
         try {
           await this.createWorker();
           // Retry processing after creating new worker
-          setTimeout(() => this.processNextTask(), 0);
+          setTimeout(() => { void this.processNextTask(); }, 0);
         } catch (error) {
           logger.error('Failed to create worker for task processing', error as Error);
         }
@@ -414,7 +413,10 @@ export class OCRWorkerPool {
       return;
     }
 
-    const task = this.taskQueue.shift()!;
+    const task = this.taskQueue.shift();
+    if (!task) {
+      return;
+    }
     await this.executeTask(idleWorker, task);
   }
 
@@ -520,7 +522,7 @@ export class OCRWorkerPool {
 
       // Process next task if available
       if (this.taskQueue.length > 0) {
-        setTimeout(() => this.processNextTask(), 0);
+        setTimeout(() => { void this.processNextTask(); }, 0);
       }
     }
   }
@@ -547,7 +549,7 @@ export class OCRWorkerPool {
    * Start health checking for workers
    */
   private startHealthChecking(): void {
-    this.healthCheckInterval = setInterval(async () => {
+    this.healthCheckInterval = setInterval(() => { void (async () => {
       if (!this.isRunning) {return;}
 
       const unhealthyWorkers = Array.from(this.workers.entries())
@@ -583,14 +585,14 @@ export class OCRWorkerPool {
         }
       }
 
-    }, this.config.healthCheckIntervalMs);
+    })(); }, this.config.healthCheckIntervalMs);
   }
 
   /**
    * Start auto-scaling based on queue length
    */
   private startAutoScaling(): void {
-    this.scaleInterval = setInterval(async () => {
+    this.scaleInterval = setInterval(() => { void (async () => {
       if (!this.isRunning) {return;}
 
       const metrics = this.getMetrics();
@@ -628,7 +630,7 @@ export class OCRWorkerPool {
         }
       }
 
-    }, 5000); // Check every 5 seconds
+    })(); }, 5000); // Check every 5 seconds
   }
   
   /**

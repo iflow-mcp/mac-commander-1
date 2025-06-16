@@ -157,7 +157,7 @@ async function pressKeys(keyString: string) {
       case 'insert':
         mainKey = Key.Insert;
         break;
-      default:
+      default: {
         // Try to convert string to Key enum
         const convertedKey = stringToKey(trimmedKey);
         if (convertedKey) {
@@ -166,6 +166,8 @@ async function pressKeys(keyString: string) {
           // For special characters or unsupported keys, log a warning
           logger.warn(`Unsupported key "${trimmedKey}" in combination "${keyString}"`);
         }
+        break;
+      }
     }
   }
 

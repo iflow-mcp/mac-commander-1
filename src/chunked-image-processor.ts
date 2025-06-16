@@ -1,8 +1,7 @@
 import { Image, Region } from '@nut-tree-fork/nut-js';
 import { logger } from './logger.js';
-import { imageToBase64, cleanupImageProcessing } from './image-utils.js';
-import { getTextLocations, extractTextFromImage, OCRTaskPriority } from './ocr-utils.js';
-import type { TextLocation } from './ocr-utils.js';
+import { cleanupImageProcessing } from './image-utils.js';
+import { getTextLocations, extractTextFromImage, OCRTaskPriority, type TextLocation } from './ocr-utils.js';
 
 /**
  * Configuration for chunked image processing
@@ -71,7 +70,7 @@ export class ChunkedImageProcessor {
     priority = OCRTaskPriority.NORMAL
   ): Promise<ChunkedResult> {
     const startTime = Date.now();
-    let memoryPeak = process.memoryUsage().heapUsed;
+    const memoryPeak = process.memoryUsage().heapUsed;
 
     try {
       logger.info('Starting chunked image processing', {
@@ -105,7 +104,7 @@ export class ChunkedImageProcessor {
         totalText: mergedResult.text.length,
         totalLocations: mergedResult.textLocations.length,
         executionTime,
-        memoryPeak: (memoryPeak / 1024 / 1024).toFixed(1) + 'MB'
+        memoryPeak: `${(memoryPeak / 1024 / 1024).toFixed(1)  }MB`
       });
 
       return {
@@ -173,7 +172,7 @@ export class ChunkedImageProcessor {
    * Generate chunks based on the configured strategy
    */
   private generateChunks(image: Image): ImageChunk[] {
-    const chunks: ImageChunk[] = [];
+    const _chunks: ImageChunk[] = [];
     const overlap = Math.floor(Math.min(image.width, image.height) * (this.config.overlapPercent / 100));
 
     switch (this.config.chunkingStrategy) {
@@ -233,11 +232,11 @@ export class ChunkedImageProcessor {
    * Generate adaptive chunks based on image characteristics
    */
   private generateAdaptiveChunks(image: Image, overlap: number): ImageChunk[] {
-    const chunks: ImageChunk[] = [];
+    const _chunks: ImageChunk[] = [];
     
     // Start with a base chunk size and adapt based on image dimensions
-    const totalPixels = image.width * image.height;
-    const baseChunkSize = Math.sqrt(this.config.maxChunkSize);
+    const _totalPixels = image.width * image.height;
+    const _baseChunkSize = Math.sqrt(this.config.maxChunkSize);
     
     // For very wide or tall images, use different strategies
     const aspectRatio = image.width / image.height;
@@ -409,7 +408,7 @@ export class ChunkedImageProcessor {
    */
   private mergeResults(
     results: { text: string; textLocations: TextLocation[]; chunk: ImageChunk }[],
-    image: Image
+    _image: Image
   ): { text: string; textLocations: TextLocation[] } {
     // Sort results by chunk index to maintain order
     results.sort((a, b) => a.chunk.index - b.chunk.index);
@@ -426,7 +425,8 @@ export class ChunkedImageProcessor {
         // Create a key based on position and text for deduplication
         const key = `${Math.round(location.x / 5) * 5}_${Math.round(location.y / 5) * 5}_${location.text.trim().toLowerCase()}`;
         
-        if (!locationMap.has(key) || locationMap.get(key)!.confidence < location.confidence) {
+        const existingLocation = locationMap.get(key);
+        if (!existingLocation || existingLocation.confidence < location.confidence) {
           locationMap.set(key, location);
         }
       }
@@ -437,7 +437,7 @@ export class ChunkedImageProcessor {
     // Sort by position (top to bottom, left to right)
     allLocations.sort((a, b) => {
       const yDiff = a.y - b.y;
-      if (Math.abs(yDiff) > 10) return yDiff;
+      if (Math.abs(yDiff) > 10) {return yDiff;}
       return a.x - b.x;
     });
 

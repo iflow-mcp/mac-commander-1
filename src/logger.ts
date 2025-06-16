@@ -1,4 +1,4 @@
-import { writeFileSync, appendFileSync, existsSync, mkdirSync } from 'fs';
+import { appendFileSync, existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 
@@ -129,7 +129,10 @@ export class Logger {
     if (!this.performanceMetrics.has(operation)) {
       this.performanceMetrics.set(operation, []);
     }
-    this.performanceMetrics.get(operation)!.push(start);
+    const metrics = this.performanceMetrics.get(operation);
+    if (metrics) {
+      metrics.push(start);
+    }
   }
 
   endTimer(operation: string): number {
@@ -140,7 +143,10 @@ export class Logger {
       return 0;
     }
     
-    const start = starts.pop()!;
+    const start = starts.pop();
+    if (start === undefined) {
+      return 0;
+    }
     const duration = end - start;
     
     this.debug(`Operation "${operation}" took ${duration}ms`, { duration });

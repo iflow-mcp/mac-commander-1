@@ -5,7 +5,7 @@
     "moduleResolution": "Node16",
     "lib": ["ES2022"],
     "outDir": "./build",
-    "rootDir": "./src",
+    "rootDir": "./",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -24,8 +24,8 @@
     "verbatimModuleSyntax": true,
     "moduleDetection": "force"
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "build", "coverage", "tests", "vitest.config.ts"],
+  "include": ["src/**/*", "tests/**/*"],
+  "exclude": ["node_modules", "build", "coverage", "vitest.config.ts"],
   "ts-node": {
     "esm": true,
     "experimentalSpecifierResolution": "node"

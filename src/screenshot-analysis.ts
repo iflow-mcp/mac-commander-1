@@ -1,9 +1,8 @@
 import { Image } from '@nut-tree-fork/nut-js';
 import { promises as fs } from 'fs';
-import { join, dirname, basename, extname } from 'path';
+import { join, basename, extname } from 'path';
 import { tmpdir } from 'os';
-import { extractTextFromImage, getTextLocations } from './ocr-utils.js';
-import type { TextLocation } from './ocr-utils.js';
+import { extractTextFromImage, getTextLocations, type TextLocation } from './ocr-utils.js';
 import { imageToBase64, base64ToBuffer } from './image-utils.js';
 import { logger } from './logger.js';
 import { OCRError, FileSystemError } from './errors.js';
@@ -63,7 +62,7 @@ export class ScreenshotAnalyzer {
   constructor(maxScreenshots: number = 50) {
     this.tempDir = join(tmpdir(), 'mcp-screenshots');
     this.maxScreenshots = maxScreenshots;
-    this.ensureTempDir();
+    void this.ensureTempDir();
   }
 
   private async ensureTempDir(): Promise<void> {
@@ -192,7 +191,7 @@ export class ScreenshotAnalyzer {
   /**
    * Extract text from a saved screenshot
    */
-  async extractTextFromScreenshot(filepath: string): Promise<string> {
+  async extractTextFromScreenshot(_filepath: string): Promise<string> {
     try {
       // For now, we'll need to reconstruct an Image object
       // In a real implementation, we'd save the raw image data
@@ -206,7 +205,7 @@ export class ScreenshotAnalyzer {
   /**
    * Analyze a screenshot comprehensively
    */
-  async analyzeScreenshot(image: Image, config?: Partial<DetectionConfig>): Promise<ScreenshotAnalysis> {
+  async analyzeScreenshot(image: Image, _config?: Partial<DetectionConfig>): Promise<ScreenshotAnalysis> {
     try {
       logger.startTimer('screenshot_analysis');
       
@@ -502,7 +501,7 @@ export class ScreenshotAnalyzer {
       }, {} as Record<string, number>);
       
       const methodSummary = Object.entries(methodCounts)
-        .filter(([method, count]) => count > 0)
+        .filter(([_method, count]) => count > 0)
         .map(([method, count]) => `${count} by ${method.replace('_', ' ')}`)
         .slice(0, 3) // Limit to top 3 methods
         .join(', ');

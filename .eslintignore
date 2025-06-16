@@ -1,0 +1,6 @@
+node_modules/
+build/
+coverage/
+tests/
+*.d.ts
+src/index-old.ts

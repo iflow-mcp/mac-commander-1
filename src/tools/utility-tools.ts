@@ -44,7 +44,7 @@ export const waitHandler: ToolHandler = {
   description: 'Pause execution for a specified duration in milliseconds to allow time for UI updates, animations, network requests, or application responses. Critical for reliable automation timing - prevents race conditions and ensures UI elements have time to load or respond. Use between actions when applications need time to process (e.g., after clicking a button that triggers loading, before taking a screenshot of updated content, or while waiting for dialogs to appear). Typical values: 500-1000ms for UI updates, 2000-5000ms for network operations. Essential tool for stable, reliable automation workflows.',
   schema: WaitToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     await new Promise(resolve => setTimeout(resolve, args.milliseconds));
     
     return {
@@ -64,7 +64,7 @@ export const diagnosticHandler: ToolHandler = {
   description: 'Comprehensive system diagnostic tool that checks permissions status, verifies tool availability, and provides detailed health information for troubleshooting. Returns JSON report including permission states (screen recording, accessibility, etc.), system information, tool readiness status, and any detected issues. Essential first step when experiencing problems or setting up the MCP server for the first time. Use to verify all required permissions are granted and identify any configuration issues. Helps diagnose why certain tools might not be working as expected. No parameters required - performs full system scan.',
   schema: DiagnosticToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(_args: any, _context: ExecutionContext): Promise<ToolResult> {
     const report = await getDiagnosticReport();
     
     return {
@@ -145,7 +145,7 @@ export const getScreenInfoHandler: ToolHandler = {
   description: 'Retrieve current screen dimensions (width and height) in pixels. Essential for coordinate validation, calculating relative positions, and ensuring clicks/screenshots stay within screen bounds. Returns JSON with screen width and height. Use before automation workflows to understand available screen space, validate coordinates, or calculate positions for multi-monitor setups. Critical for responsive automation that adapts to different screen sizes. No parameters required.',
   schema: GetScreenInfoToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(_args: any, _context: ExecutionContext): Promise<ToolResult> {
     const screenWidth = await screen.width();
     const screenHeight = await screen.height();
     
@@ -169,7 +169,7 @@ export const performanceDashboardHandler: ToolHandler = {
   description: 'Comprehensive performance monitoring dashboard that provides real-time system health status, performance metrics, bottleneck identification, and optimization recommendations. Returns detailed information about tool execution times, resource usage (CPU/memory), queue lengths, cache hit rates, OCR worker performance, and system alerts. Essential for monitoring server performance, identifying performance degradation, and optimizing automation workflows. Includes threshold violation alerts and actionable recommendations for improving performance. Use regularly to ensure optimal server operation and troubleshoot performance issues.',
   schema: PerformanceDashboardToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     try {
       const performanceMonitor = getPerformanceMonitor();
       

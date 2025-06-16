@@ -37,8 +37,8 @@ export async function checkScreenRecordingPermission(): Promise<boolean> {
     }
     
     const { stderr } = result;
-    return !stderr || !stderr.includes('screencapture: cannot run without screen recording permission');
-  } catch (error) {
+    return !stderr?.includes('screencapture: cannot run without screen recording permission');
+  } catch {
     // If the command itself fails, we might not have permission
     return false;
   }
@@ -66,7 +66,7 @@ export async function checkAccessibilityPermission(): Promise<boolean> {
     
     const { stdout } = result;
     return !!(stdout && stdout.toString().trim() === 'true');
-  } catch (error) {
+  } catch {
     return false;
   }
 }

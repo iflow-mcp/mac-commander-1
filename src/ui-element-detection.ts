@@ -490,7 +490,7 @@ export class UIElementDetector {
     
     while (queue.length > 0 && regionPixels.size < 1000) { // Limit region size
       const item = queue.shift();
-      if (!item) break;
+      if (!item) {break;}
       const [x, y] = item;
       const key = `${x},${y}`;
       

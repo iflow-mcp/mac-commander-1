@@ -58,16 +58,20 @@ async function registerAllTools() {
 }
 
 // Setup signal handlers
-process.on('SIGINT', async () => {
-  logger.info('Received SIGINT, shutting down gracefully...');
-  await cleanup();
-  process.exit(0);
+process.on('SIGINT', () => {
+  void (async () => {
+    logger.info('Received SIGINT, shutting down gracefully...');
+    await cleanup();
+    process.exit(0);
+  })();
 });
 
-process.on('SIGTERM', async () => {
-  logger.info('Received SIGTERM, shutting down gracefully...');
-  await cleanup();
-  process.exit(0);
+process.on('SIGTERM', () => {
+  void (async () => {
+    logger.info('Received SIGTERM, shutting down gracefully...');
+    await cleanup();
+    process.exit(0);
+  })();
 });
 
 // Cleanup function

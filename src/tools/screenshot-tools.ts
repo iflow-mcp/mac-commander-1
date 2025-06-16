@@ -707,7 +707,7 @@ async function getImageMetadata(filePath: string): Promise<{ fileSize: string }>
     return {
       fileSize: `${(stats.size / 1024).toFixed(1)}KB`
     };
-  } catch (_error) {
+  } catch {
     return {
       fileSize: 'unknown'
     };
@@ -724,7 +724,7 @@ async function getCompressedBase64(filePath: string, quality: number = 80): Prom
       .toBuffer();
     
     return `data:image/jpeg;base64,${compressedBuffer.toString('base64')}`;
-  } catch (_error) {
+  } catch {
     // Fallback to PNG if JPEG compression fails
     const pngBuffer = await sharp(filePath)
       .png({ compressionLevel: 6 })

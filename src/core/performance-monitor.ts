@@ -7,11 +7,9 @@ import {
   ThresholdMonitor, 
   PerformanceReportGenerator,
   PerformanceUtils,
-  calculatePercentiles
-} from '../utils/performance-utils.js';
-import type {
-  ThresholdViolation,
-  PerformanceReport
+  calculatePercentiles,
+  type ThresholdViolation,
+  type PerformanceReport
 } from '../utils/performance-utils.js';
 
 /**
@@ -225,7 +223,7 @@ export class PerformanceMonitor extends EventEmitter {
     // Start throttling checks if enabled
     if (this.config.enableAutoThrottling) {
       this.throttleCheckInterval = setInterval(() => {
-        this.checkThrottling();
+        void this.checkThrottling();
       }, 2000); // Check every 2 seconds
     }
 
@@ -336,10 +334,10 @@ export class PerformanceMonitor extends EventEmitter {
         if (!(await this.shouldThrottle())) {
           resolve();
         } else {
-          setTimeout(checkThrottle, 1000);
+          setTimeout(() => { void checkThrottle(); }, 1000);
         }
       };
-      checkThrottle();
+      void checkThrottle();
     });
   }
   
@@ -367,7 +365,7 @@ export class PerformanceMonitor extends EventEmitter {
       
       logger.debug('Garbage collection completed', {
         freedMemoryMB: freedMB.toFixed(1),
-        memoryAfter: (afterMem / 1024 / 1024).toFixed(1) + 'MB'
+        memoryAfter: `${(afterMem / 1024 / 1024).toFixed(1)  }MB`
       });
     }
   }
@@ -387,8 +385,8 @@ export class PerformanceMonitor extends EventEmitter {
       this.throttleStartTime = now;
       
       logger.warn('Performance throttling activated', {
-        memoryUsage: memUsage.toFixed(1) + '%',
-        cpuUsage: cpuUsage.toFixed(1) + '%',
+        memoryUsage: `${memUsage.toFixed(1)  }%`,
+        cpuUsage: `${cpuUsage.toFixed(1)  }%`,
         activeOperations: this.activeOperations
       });
       
@@ -412,8 +410,8 @@ export class PerformanceMonitor extends EventEmitter {
         
         logger.info('Performance throttling deactivated', {
           throttleDuration,
-          memoryUsage: memUsage.toFixed(1) + '%',
-          cpuUsage: cpuUsage.toFixed(1) + '%'
+          memoryUsage: `${memUsage.toFixed(1)  }%`,
+          cpuUsage: `${cpuUsage.toFixed(1)  }%`
         });
         
         this.emit('throttlingStopped', {
@@ -474,7 +472,10 @@ export class PerformanceMonitor extends EventEmitter {
     if (!this.executionTimeEMA.has(toolName)) {
       this.executionTimeEMA.set(toolName, new ExponentialMovingAverage(0.1));
     }
-    this.executionTimeEMA.get(toolName)!.add(executionTime);
+    const ema = this.executionTimeEMA.get(toolName);
+    if (ema) {
+      ema.add(executionTime);
+    }
 
     // Check thresholds
     this.checkExecutionTimeThresholds(toolName, executionTime);
@@ -497,8 +498,8 @@ export class PerformanceMonitor extends EventEmitter {
     processingTime: number,
     waitTime: number = 0
   ): void {
-    const now = Date.now();
-    const existing = this.queueMetrics.get(queueName);
+    const _now = Date.now();
+    const _existing = this.queueMetrics.get(queueName);
     
     // Calculate throughput based on processing time
     const throughput = processingTime > 0 ? 1000 / processingTime : 0;
@@ -802,7 +803,7 @@ export class PerformanceMonitor extends EventEmitter {
   }
 
   private updateToolMetrics(metrics: ToolExecutionMetrics): void {
-    const { executionTimes, successCount, errorCount } = metrics;
+    const { executionTimes, successCount: _successCount, errorCount: _errorCount } = metrics;
     
     if (executionTimes.length === 0) {return;}
 
@@ -814,7 +815,7 @@ export class PerformanceMonitor extends EventEmitter {
     metrics.p95ExecutionTime = percentiles.p95;
 
     // Calculate throughput (operations per second over last minute)
-    const oneMinuteAgo = Date.now() - 60000;
+    const _oneMinuteAgo = Date.now() - 60000;
     const recentExecutions = executionTimes.length; // Approximation
     metrics.throughput = recentExecutions / 60; // Operations per second
   }
@@ -892,7 +893,7 @@ export class PerformanceMonitor extends EventEmitter {
   }
 
   private assessToolsHealth(): 'healthy' | 'warning' | 'critical' {
-    const now = Date.now();
+    const _now = Date.now();
     let criticalCount = 0;
     let warningCount = 0;
 
@@ -1015,7 +1016,7 @@ export class PerformanceMonitor extends EventEmitter {
 
   private generateRecommendations(): string[] {
     const recommendations: string[] = [];
-    const systemHealth = this.getSystemHealth();
+    const _systemHealth = this.getSystemHealth();
 
     // Resource-based recommendations
     const cpuAvg = this.cpuUsageMA.getAverage();
@@ -1069,7 +1070,7 @@ export class PerformanceMonitor extends EventEmitter {
     // Memory pressure recommendations
     const memoryPressure = memoryAvg / this.config.thresholds.memoryUsageCritical;
     if (memoryPressure > 0.8) {
-      recommendations.push(`High memory pressure: Consider implementing chunked processing for large operations and enabling aggressive garbage collection`);
+      recommendations.push('High memory pressure: Consider implementing chunked processing for large operations and enabling aggressive garbage collection');
     }
     
     return recommendations;

@@ -516,7 +516,7 @@ export class RequestBatcher extends EventEmitter {
     // Only schedule if there are requests to process and we're not already processing
     if (this.requestQueue.length > 0 && !this.isProcessing) {
       this.batchTimer = setTimeout(() => {
-        this.processBatchQueue();
+        void this.processBatchQueue();
       }, this.config.batchTimeout);
     }
   }
@@ -541,7 +541,10 @@ export class RequestBatcher extends EventEmitter {
       this.performanceTracker.set(toolName, []);
     }
     
-    const times = this.performanceTracker.get(toolName)!;
+    const times = this.performanceTracker.get(toolName);
+    if (!times) {
+      return;
+    }
     times.push(executionTime);
     
     // Keep only last 100 measurements
@@ -637,7 +640,7 @@ export class RequestBatcher extends EventEmitter {
       setImmediate(() => {
         try {
           request.reject(new Error('Queue cleared'));
-        } catch (_error) {
+        } catch {
           // Ignore errors if promise was already resolved/rejected
         }
       });

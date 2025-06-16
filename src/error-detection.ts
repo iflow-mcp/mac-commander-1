@@ -1,5 +1,6 @@
-import { screen, Region, Image, imageResource, FileType } from '@nut-tree-fork/nut-js';
+import { screen, Region, Image } from '@nut-tree-fork/nut-js';
 import { extractTextFromImage, findTextInImage, getTextLocations } from './ocr-utils.js';
+import { logger } from './logger.js';
 
 export interface ErrorPattern {
   name: string;
@@ -87,7 +88,7 @@ export class ErrorDetector {
       
       return detectedErrors;
     } catch (error) {
-      console.error('Error during error detection:', error);
+      logger.error('Error during error detection', error as Error);
       return detectedErrors;
     }
   }
@@ -97,7 +98,7 @@ export class ErrorDetector {
       const screenshot = region ? await screen.grabRegion(region) : await screen.grab();
       return await findTextInImage(screenshot, searchText);
     } catch (error) {
-      console.error('Error during text search:', error);
+      logger.error('Error during text search', error as Error);
       return false;
     }
   }
@@ -113,7 +114,7 @@ export class ErrorDetector {
     description: string;
   }> {
     try {
-      console.log('Capturing error context', { 
+      logger.info('Capturing error context', { 
         pattern: error.pattern.name,
         hasLocation: !!error.location 
       });
@@ -132,7 +133,7 @@ export class ErrorDetector {
         description: `${error.pattern.name}: ${error.pattern.description}`
       };
     } catch (e) {
-      console.error('Failed to capture error context', e);
+      logger.error('Failed to capture error context', e as Error);
       return {
         screenshot: null,
         timestamp: new Date(),

@@ -131,7 +131,7 @@ function levenshteinDistance(str1: string, str2: string): number {
  */
 function calculateSimilarity(str1: string, str2: string): number {
   const maxLength = Math.max(str1.length, str2.length);
-  if (maxLength === 0) return 1.0;
+  if (maxLength === 0) {return 1.0;}
   
   const distance = levenshteinDistance(str1.toLowerCase(), str2.toLowerCase());
   return (maxLength - distance) / maxLength;
@@ -263,7 +263,7 @@ async function performOCRWithCache(base64: string, priority = OCRTaskPriority.NO
     }
     
     // Validate result structure
-    if (!result || !result.data) {
+    if (!result?.data) {
       throw new OCRError('Invalid OCR result structure');
     }
     

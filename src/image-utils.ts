@@ -101,20 +101,20 @@ export async function imageToBase64(image: Image): Promise<string> {
       originalSize: `${image.width}x${image.height}`,
       channels: rgbImage.channels,
       base64Length: base64Result.length,
-      memoryAfter: (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1) + 'MB'
+      memoryAfter: `${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1)  }MB`
     });
     
     return base64Result;
   } catch (error) {
     logger.error('Failed to convert image to base64', error as Error, {
       imageSize: `${image.width}x${image.height}`,
-      memoryUsage: (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1) + 'MB'
+      memoryUsage: `${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1)  }MB`
     });
     throw new Error(`Failed to convert image to base64: ${error}`);
   } finally {
     // Explicit cleanup
     try {
-      if (rgbImage && rgbImage.data) {
+      if (rgbImage?.data) {
         // Clear the data buffer
         rgbImage.data = null;
       }
@@ -197,7 +197,7 @@ export async function saveImage(image: Image, outputPath: string): Promise<void>
   } finally {
     // Explicit cleanup
     try {
-      if (rgbImage && rgbImage.data) {
+      if (rgbImage?.data) {
         rgbImage.data = null;
       }
       
@@ -259,7 +259,7 @@ export function getImageProcessingStats() {
 export function cleanupImageProcessing() {
   logger.info('Forcing image processing cleanup', {
     activeCanvases,
-    memoryBefore: (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1) + 'MB'
+    memoryBefore: `${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1)  }MB`
   });
   
   forceGarbageCollection();
@@ -269,6 +269,6 @@ export function cleanupImageProcessing() {
   peakMemoryUsage = process.memoryUsage().heapUsed;
   
   logger.info('Image processing cleanup completed', {
-    memoryAfter: (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1) + 'MB'
+    memoryAfter: `${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1)  }MB`
   });
 }
