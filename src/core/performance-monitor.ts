@@ -86,6 +86,14 @@ export interface PerformanceMonitorConfig {
   alertCooldownMs: number;
   enableAnomalyDetection: boolean;
   performanceReportIntervalMs: number;
+  enableAutoThrottling: boolean;
+  throttlingConfig: {
+    memoryThrottleThreshold: number;
+    cpuThrottleThreshold: number;
+    maxConcurrentOperations: number;
+    throttleDurationMs: number;
+    emergencyMemoryThreshold: number;
+  };
   thresholds: {
     cpuUsageWarning: number;
     cpuUsageCritical: number;
@@ -120,6 +128,13 @@ export class PerformanceMonitor extends EventEmitter {
   private cpuUsageMA = new MovingAverage(10);
   private memoryUsageMA = new MovingAverage(10);
   private executionTimeEMA = new Map<string, ExponentialMovingAverage>();
+  
+  // Resource throttling
+  private isThrottled = false;
+  private throttleStartTime = 0;
+  private activeOperations = 0;
+  private throttleQueue: Array<() => void> = [];
+  private lastGCTime = 0;
 
   // Threshold monitoring
   private thresholdMonitors = new Map<string, ThresholdMonitor>();
@@ -132,6 +147,7 @@ export class PerformanceMonitor extends EventEmitter {
   private resourceMonitorInterval: NodeJS.Timeout | null = null;
   private metricsCleanupInterval: NodeJS.Timeout | null = null;
   private reportGenerationInterval: NodeJS.Timeout | null = null;
+  private throttleCheckInterval: NodeJS.Timeout | null = null;
 
   private constructor(config: Partial<PerformanceMonitorConfig> = {}) {
     super();
@@ -142,6 +158,14 @@ export class PerformanceMonitor extends EventEmitter {
       alertCooldownMs: 300000, // 5 minutes
       enableAnomalyDetection: true,
       performanceReportIntervalMs: 300000, // 5 minutes
+      enableAutoThrottling: true,
+      throttlingConfig: {
+        memoryThrottleThreshold: 70, // Start throttling at 70% memory
+        cpuThrottleThreshold: 80, // Start throttling at 80% CPU
+        maxConcurrentOperations: 2, // Limit concurrent operations when throttling
+        throttleDurationMs: 30000, // 30 seconds throttle duration
+        emergencyMemoryThreshold: 85 // Emergency stop at 85% memory
+      },
       thresholds: {
         cpuUsageWarning: 70,
         cpuUsageCritical: 90,
@@ -197,6 +221,13 @@ export class PerformanceMonitor extends EventEmitter {
     this.reportGenerationInterval = setInterval(() => {
       this.generatePerformanceReport();
     }, this.config.performanceReportIntervalMs);
+    
+    // Start throttling checks if enabled
+    if (this.config.enableAutoThrottling) {
+      this.throttleCheckInterval = setInterval(() => {
+        this.checkThrottling();
+      }, 2000); // Check every 2 seconds
+    }
 
     logger.info('PerformanceMonitor started');
     this.emit('started');
@@ -226,9 +257,172 @@ export class PerformanceMonitor extends EventEmitter {
       clearInterval(this.reportGenerationInterval);
       this.reportGenerationInterval = null;
     }
+    
+    if (this.throttleCheckInterval) {
+      clearInterval(this.throttleCheckInterval);
+      this.throttleCheckInterval = null;
+    }
 
     logger.info('PerformanceMonitor stopped');
     this.emit('stopped');
+  }
+
+  /**
+   * Check if operation should be throttled
+   */
+  async shouldThrottle(): Promise<boolean> {
+    if (!this.config.enableAutoThrottling) {
+      return false;
+    }
+    
+    const memUsage = this.memoryUsageMA.getAverage();
+    const cpuUsage = this.cpuUsageMA.getAverage();
+    
+    // Emergency stop for very high memory usage
+    if (memUsage > this.config.throttlingConfig.emergencyMemoryThreshold) {
+      logger.warn('Emergency memory threshold reached, forcing immediate throttling', {
+        memoryUsage: memUsage,
+        threshold: this.config.throttlingConfig.emergencyMemoryThreshold
+      });
+      
+      await this.forceGarbageCollection();
+      return true;
+    }
+    
+    // Check if we should start throttling
+    const shouldThrottle = 
+      memUsage > this.config.throttlingConfig.memoryThrottleThreshold ||
+      cpuUsage > this.config.throttlingConfig.cpuThrottleThreshold ||
+      this.activeOperations >= this.config.throttlingConfig.maxConcurrentOperations;
+    
+    return shouldThrottle;
+  }
+  
+  /**
+   * Request permission to execute an operation
+   */
+  async requestOperationPermission(operationType: string): Promise<() => void> {
+    if (!this.config.enableAutoThrottling) {
+      return () => {}; // No-op cleanup function
+    }
+    
+    // Check if we should throttle
+    if (await this.shouldThrottle()) {
+      logger.debug('Operation throttled', {
+        operationType,
+        activeOperations: this.activeOperations,
+        memoryUsage: this.memoryUsageMA.getAverage(),
+        cpuUsage: this.cpuUsageMA.getAverage()
+      });
+      
+      // Wait for throttling to clear
+      await this.waitForThrottleClear();
+    }
+    
+    this.activeOperations++;
+    
+    // Return cleanup function
+    return () => {
+      this.activeOperations = Math.max(0, this.activeOperations - 1);
+    };
+  }
+  
+  /**
+   * Wait for throttling to clear
+   */
+  private async waitForThrottleClear(): Promise<void> {
+    return new Promise((resolve) => {
+      const checkThrottle = async () => {
+        if (!(await this.shouldThrottle())) {
+          resolve();
+        } else {
+          setTimeout(checkThrottle, 1000);
+        }
+      };
+      checkThrottle();
+    });
+  }
+  
+  /**
+   * Force garbage collection with rate limiting
+   */
+  private async forceGarbageCollection(): Promise<void> {
+    const now = Date.now();
+    
+    // Rate limit GC calls to every 5 seconds
+    if (now - this.lastGCTime < 5000) {
+      return;
+    }
+    
+    this.lastGCTime = now;
+    
+    if (global.gc) {
+      logger.debug('Forcing garbage collection');
+      const beforeMem = process.memoryUsage().heapUsed;
+      
+      global.gc();
+      
+      const afterMem = process.memoryUsage().heapUsed;
+      const freedMB = (beforeMem - afterMem) / 1024 / 1024;
+      
+      logger.debug('Garbage collection completed', {
+        freedMemoryMB: freedMB.toFixed(1),
+        memoryAfter: (afterMem / 1024 / 1024).toFixed(1) + 'MB'
+      });
+    }
+  }
+  
+  /**
+   * Check and update throttling status
+   */
+  private async checkThrottling(): Promise<void> {
+    const memUsage = this.memoryUsageMA.getAverage();
+    const cpuUsage = this.cpuUsageMA.getAverage();
+    const now = Date.now();
+    
+    const shouldThrottle = await this.shouldThrottle();
+    
+    if (shouldThrottle && !this.isThrottled) {
+      this.isThrottled = true;
+      this.throttleStartTime = now;
+      
+      logger.warn('Performance throttling activated', {
+        memoryUsage: memUsage.toFixed(1) + '%',
+        cpuUsage: cpuUsage.toFixed(1) + '%',
+        activeOperations: this.activeOperations
+      });
+      
+      this.emit('throttlingStarted', {
+        memoryUsage,
+        cpuUsage,
+        activeOperations: this.activeOperations
+      });
+      
+      // Force GC if memory is high
+      if (memUsage > this.config.throttlingConfig.memoryThrottleThreshold) {
+        await this.forceGarbageCollection();
+      }
+    } else if (!shouldThrottle && this.isThrottled) {
+      const throttleDuration = now - this.throttleStartTime;
+      
+      // Only clear throttling if minimum duration has passed
+      if (throttleDuration > this.config.throttlingConfig.throttleDurationMs) {
+        this.isThrottled = false;
+        this.throttleStartTime = 0;
+        
+        logger.info('Performance throttling deactivated', {
+          throttleDuration,
+          memoryUsage: memUsage.toFixed(1) + '%',
+          cpuUsage: cpuUsage.toFixed(1) + '%'
+        });
+        
+        this.emit('throttlingStopped', {
+          throttleDuration,
+          memoryUsage,
+          cpuUsage
+        });
+      }
+    }
   }
 
   /**
@@ -862,7 +1056,37 @@ export class PerformanceMonitor extends EventEmitter {
       }
     }
 
+    // Throttling-based recommendations
+    if (this.isThrottled) {
+      const throttleDuration = Date.now() - this.throttleStartTime;
+      recommendations.push(`System is currently throttled (${throttleDuration / 1000}s): Reduce concurrent operations and wait for resources to clear`);
+    }
+    
+    if (this.activeOperations > this.config.throttlingConfig.maxConcurrentOperations) {
+      recommendations.push(`High number of active operations (${this.activeOperations}): Consider implementing operation queuing or reducing concurrency`);
+    }
+    
+    // Memory pressure recommendations
+    const memoryPressure = memoryAvg / this.config.thresholds.memoryUsageCritical;
+    if (memoryPressure > 0.8) {
+      recommendations.push(`High memory pressure: Consider implementing chunked processing for large operations and enabling aggressive garbage collection`);
+    }
+    
     return recommendations;
+  }
+  
+  /**
+   * Get throttling status
+   */
+  getThrottlingStatus() {
+    return {
+      isThrottled: this.isThrottled,
+      throttleStartTime: this.throttleStartTime,
+      activeOperations: this.activeOperations,
+      queueLength: this.throttleQueue.length,
+      memoryUsage: this.memoryUsageMA.getAverage(),
+      cpuUsage: this.cpuUsageMA.getAverage()
+    };
   }
 
   /**
@@ -919,8 +1143,16 @@ export class PerformanceMonitor extends EventEmitter {
    */
   cleanup(): void {
     this.stop();
+    
+    // Clear throttle queue
+    this.throttleQueue = [];
+    this.activeOperations = 0;
+    this.isThrottled = false;
+    
     this.removeAllListeners();
     PerformanceMonitor.instance = null;
+    
+    logger.info('Performance monitor cleaned up');
   }
 }
 

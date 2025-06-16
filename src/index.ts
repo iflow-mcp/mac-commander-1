@@ -179,32 +179,43 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 // Main function
 async function main() {
   try {
-    logger.info('Starting Mac Commander MCP server...');
+    logger.info('Starting Mac Commander MCP server with optimized memory management...');
     
-    // Initialize performance monitoring
+    // Initialize system management first
+    initializeSystemManagement();
+    
+    // Initialize performance monitoring with optimized settings
     try {
       const performanceMonitor = getPerformanceMonitor({
-        resourceMonitoringIntervalMs: 10000, // 10 seconds
+        resourceMonitoringIntervalMs: 5000, // 5 seconds for better responsiveness
         performanceReportIntervalMs: 300000, // 5 minutes
         enableAnomalyDetection: true,
+        enableAutoThrottling: true, // Enable new throttling feature
+        throttlingConfig: {
+          memoryThrottleThreshold: 70, // Start throttling at 70% memory
+          cpuThrottleThreshold: 80, // Start throttling at 80% CPU
+          maxConcurrentOperations: 2, // Limit concurrent operations when throttling
+          throttleDurationMs: 30000, // 30 seconds throttle duration
+          emergencyMemoryThreshold: 85 // Emergency stop at 85% memory
+        },
         thresholds: {
-          cpuUsageWarning: 80,
-          cpuUsageCritical: 95,
-          memoryUsageWarning: 85,
-          memoryUsageCritical: 95,
-          executionTimeWarning: 3000, // 3 seconds
-          executionTimeCritical: 10000, // 10 seconds
-          errorRateWarning: 0.1, // 10%
-          errorRateCritical: 0.25, // 25%
-          queueLengthWarning: 15,
-          queueLengthCritical: 30
+          cpuUsageWarning: 70, // More aggressive thresholds
+          cpuUsageCritical: 90,
+          memoryUsageWarning: 70, // Lower memory warning threshold
+          memoryUsageCritical: 85, // Lower critical threshold
+          executionTimeWarning: 2000, // Faster response expectations
+          executionTimeCritical: 5000, // Lower critical threshold
+          errorRateWarning: 0.05, // 5%
+          errorRateCritical: 0.15, // 15%
+          queueLengthWarning: 10, // Smaller queue limits
+          queueLengthCritical: 20
         }
       });
       
       performanceMonitor.start();
-      logger.info('Performance monitoring started');
+      logger.info('Performance monitoring started with auto-throttling');
       
-      // Set up alert handling
+      // Set up enhanced alert handling
       performanceMonitor.on('thresholdViolation', ({ metricName, violation }) => {
         logger.warn(`Performance alert: ${metricName}`, {
           type: violation.type,
@@ -212,6 +223,15 @@ async function main() {
           threshold: violation.threshold,
           consecutiveCount: violation.consecutiveCount
         });
+      });
+      
+      // Handle throttling events
+      performanceMonitor.on('throttlingStarted', (data) => {
+        logger.warn('Performance throttling activated', data);
+      });
+      
+      performanceMonitor.on('throttlingStopped', (data) => {
+        logger.info('Performance throttling deactivated', data);
       });
       
     } catch (error) {
@@ -230,9 +250,17 @@ async function main() {
     // Connect server to transport
     await server.connect(transport);
     
-    logger.info('Mac Commander MCP server running with performance monitoring');
+    // Log initial memory stats
+    const initialMemory = process.memoryUsage();
+    logger.info('Mac Commander MCP server running with optimized memory management', {
+      heapUsedMB: (initialMemory.heapUsed / 1024 / 1024).toFixed(1),
+      heapTotalMB: (initialMemory.heapTotal / 1024 / 1024).toFixed(1),
+      rssUsedMB: (initialMemory.rss / 1024 / 1024).toFixed(1)
+    });
+    
   } catch (error) {
     logger.error('Failed to start server', error as Error);
+    await cleanup();
     process.exit(1);
   }
 }

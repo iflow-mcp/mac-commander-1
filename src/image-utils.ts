@@ -176,6 +176,11 @@ export async function saveImage(image: Image, outputPath: string): Promise<void>
     
     // Save as PNG
     buffer = canvas.toBuffer('image/png');
+    
+    if (!buffer) {
+      throw new Error('Failed to convert canvas to buffer');
+    }
+    
     await fs.writeFile(outputPath, buffer);
     
     logger.debug('Image saved successfully', {

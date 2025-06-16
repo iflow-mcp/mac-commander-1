@@ -65,7 +65,7 @@ export async function checkAccessibilityPermission(): Promise<boolean> {
     }
     
     const { stdout } = result;
-    return stdout && stdout.trim() === 'true';
+    return !!(stdout && stdout.toString().trim() === 'true');
   } catch (error) {
     return false;
   }
