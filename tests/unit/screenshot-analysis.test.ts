@@ -26,18 +26,81 @@ vi.mock('os', async (importOriginal) => {
   };
 });
 
+// Mock OCR utilities
+vi.mock('../../src/ocr-utils', () => ({
+  extractTextFromImage: vi.fn(),
+  getTextLocations: vi.fn(),
+}));
+
+// Mock image utilities
+vi.mock('../../src/image-utils', () => ({
+  imageToBase64: vi.fn().mockResolvedValue('data:image/png;base64,mockBase64String'),
+  base64ToBuffer: vi.fn().mockReturnValue(Buffer.from('mock-buffer')),
+}));
+
 import { screenshotAnalyzer, ScreenshotAnalyzer, UIElement, ScreenshotMetadata } from '../../src/screenshot-analysis';
 import '../mocks/nut-js.mock';
 import '../mocks/canvas.mock';
 import '../mocks/tesseract.mock';
 import { mockWorker } from '../mocks/tesseract.mock';
 import { promises as fs } from 'fs';
+import * as ocrUtils from '../../src/ocr-utils';
 
 const mockFs = fs as any;
+const mockExtractTextFromImage = ocrUtils.extractTextFromImage as any;
+const mockGetTextLocations = ocrUtils.getTextLocations as any;
 
 describe('ScreenshotAnalyzer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Reset fs mocks
+    mockFs.stat.mockResolvedValue({
+      size: 1024,
+      birthtime: new Date('2024-01-01'),
+      mtime: new Date('2024-01-01')
+    });
+    mockFs.readdir.mockResolvedValue(['screenshot_2024-01-01T10-00-00.png', 'other-file.txt']);
+    mockFs.mkdir.mockResolvedValue(undefined);
+    mockFs.writeFile.mockResolvedValue(undefined);
+    mockFs.readFile.mockResolvedValue(Buffer.from('mock-file-data'));
+    mockFs.unlink.mockResolvedValue(undefined);
+    
+    // Reset OCR mocks
+    mockExtractTextFromImage.mockResolvedValue('Click OK to continue Submit Cancel');
+    mockGetTextLocations.mockResolvedValue([
+      {
+        text: 'Click',
+        x: 100,
+        y: 200,
+        width: 50,
+        height: 20,
+        confidence: 95,
+      },
+      {
+        text: 'OK',
+        x: 160,
+        y: 200,
+        width: 20,
+        height: 20,
+        confidence: 98,
+      },
+      {
+        text: 'Submit',
+        x: 200,
+        y: 200,
+        width: 50,
+        height: 20,
+        confidence: 92,
+      },
+      {
+        text: 'Cancel',
+        x: 300,
+        y: 200,
+        width: 50,
+        height: 20,
+        confidence: 90,
+      },
+    ]);
   });
 
   afterEach(() => {
@@ -175,37 +238,42 @@ describe('ScreenshotAnalyzer', () => {
         }),
       };
 
-      const mockOCRData = {
-        data: {
-          text: 'OK Cancel Save Delete',
-          words: [
-            {
-              text: 'OK',
-              bbox: { x0: 50, y0: 100, x1: 80, y1: 120 },
-              confidence: 95,
-            },
-            {
-              text: 'Cancel',
-              bbox: { x0: 100, y0: 100, x1: 150, y1: 120 },
-              confidence: 92,
-            },
-            {
-              text: 'Save',
-              bbox: { x0: 200, y0: 100, x1: 240, y1: 120 },
-              confidence: 90,
-            },
-            {
-              text: 'Delete',
-              bbox: { x0: 300, y0: 100, x1: 350, y1: 120 },
-              confidence: 88,
-            },
-          ],
+      // Set up OCR mocks for this specific test
+      mockExtractTextFromImage.mockResolvedValueOnce('OK Cancel Save Delete');
+      mockGetTextLocations.mockResolvedValueOnce([
+        {
+          text: 'OK',
+          x: 50,
+          y: 100,
+          width: 30,
+          height: 20,
+          confidence: 95,
         },
-      };
-
-      mockWorker.recognize
-        .mockResolvedValueOnce(mockOCRData)
-        .mockResolvedValueOnce(mockOCRData);
+        {
+          text: 'Cancel',
+          x: 100,
+          y: 100,
+          width: 50,
+          height: 20,
+          confidence: 92,
+        },
+        {
+          text: 'Save',
+          x: 200,
+          y: 100,
+          width: 40,
+          height: 20,
+          confidence: 90,
+        },
+        {
+          text: 'Delete',
+          x: 300,
+          y: 100,
+          width: 50,
+          height: 20,
+          confidence: 88,
+        },
+      ]);
 
       const analyzer = new ScreenshotAnalyzer();
       const analysis = await analyzer.analyzeScreenshot(mockImage as any);
@@ -231,32 +299,34 @@ describe('ScreenshotAnalyzer', () => {
         }),
       };
 
-      const mockOCRData = {
-        data: {
-          text: 'Error: Operation failed',
-          words: [
-            {
-              text: 'Error:',
-              bbox: { x0: 100, y0: 150, x1: 150, y1: 170 },
-              confidence: 95,
-            },
-            {
-              text: 'Operation',
-              bbox: { x0: 160, y0: 150, x1: 230, y1: 170 },
-              confidence: 92,
-            },
-            {
-              text: 'failed',
-              bbox: { x0: 240, y0: 150, x1: 290, y1: 170 },
-              confidence: 90,
-            },
-          ],
+      // Set up OCR mocks for this specific test
+      mockExtractTextFromImage.mockResolvedValueOnce('Error: Operation failed');
+      mockGetTextLocations.mockResolvedValueOnce([
+        {
+          text: 'Error:',
+          x: 100,
+          y: 150,
+          width: 50,
+          height: 20,
+          confidence: 95,
         },
-      };
-
-      mockWorker.recognize
-        .mockResolvedValueOnce(mockOCRData)
-        .mockResolvedValueOnce(mockOCRData);
+        {
+          text: 'Operation',
+          x: 160,
+          y: 150,
+          width: 70,
+          height: 20,
+          confidence: 92,
+        },
+        {
+          text: 'failed',
+          x: 240,
+          y: 150,
+          width: 50,
+          height: 20,
+          confidence: 90,
+        },
+      ]);
 
       const analyzer = new ScreenshotAnalyzer();
       const analysis = await analyzer.analyzeScreenshot(mockImage as any);
@@ -284,9 +354,10 @@ describe('ScreenshotAnalyzer', () => {
 
   describe('error handling', () => {
     it('should handle file system errors gracefully', async () => {
-      mockFs.mkdir.mockRejectedValueOnce(new Error('Permission denied'));
-
       const analyzer = new ScreenshotAnalyzer();
+      
+      // Make writeFile fail after mkdir succeeds
+      mockFs.writeFile.mockRejectedValueOnce(new Error('Permission denied'));
       
       await expect(async () => {
         const mockImage = {
@@ -319,7 +390,8 @@ describe('ScreenshotAnalyzer', () => {
         }),
       };
 
-      mockWorker.recognize.mockRejectedValueOnce(new Error('OCR failed'));
+      // Make OCR functions fail
+      mockExtractTextFromImage.mockRejectedValueOnce(new Error('OCR failed'));
 
       const analyzer = new ScreenshotAnalyzer();
       

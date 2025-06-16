@@ -1,10 +1,9 @@
 import { z } from 'zod';
 import { promises as fs } from 'fs';
 import { join, dirname } from 'path';
-import { screen, Image, Region } from '@nut-tree-fork/nut-js';
+import { screen, Region } from '@nut-tree-fork/nut-js';
 import sharp from 'sharp';
 import type { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js';
-import { CacheManagerImpl } from '../core/cache-manager.js';
 import { logger } from '../logger.js';
 import { ensurePermissions } from '../permissions.js';
 import { screenCaptureBreaker } from '../circuit-breakers.js';
@@ -16,6 +15,7 @@ import {
   cleanupOldScreenshots 
 } from '../screenshot-utils.js';
 import { extractTextFromImage } from '../ocr-utils.js';
+import { CacheManagerImpl } from '../core/cache-manager.js';
 
 // Schema definitions
 const ScreenshotToolSchema = z.object({
@@ -25,7 +25,9 @@ const ScreenshotToolSchema = z.object({
     width: z.number().describe('Width of the region'),
     height: z.number().describe('Height of the region')
   }).optional().describe('Optional specific region to capture'),
-  outputPath: z.string().optional().describe('Optional file path to save the screenshot')
+  outputPath: z.string().optional().describe('Optional file path to save the screenshot'),
+  returnBase64: z.boolean().default(false).describe('Whether to return base64 encoded image data (default: false, returns metadata only)'),
+  compressionQuality: z.number().min(10).max(100).default(80).describe('JPEG compression quality when returning base64 (10-100, default: 80)')
 });
 
 const ListScreenshotsToolSchema = z.object({});
@@ -66,7 +68,7 @@ const CompareScreenshotsToolSchema = z.object({
  */
 export const screenshotHandler: ToolHandler = {
   name: 'screenshot',
-  description: 'Capture a screenshot of the entire screen or a specific region. Can save to a specified path or return as base64 encoded image data. Essential for visual documentation, debugging UI issues, and capturing application state. Supports high-resolution captures and handles Retina displays automatically. When no output path is specified, saves to a temporary folder for later retrieval. Returns both the temporary filename and base64 data for immediate use. Requires screen recording permission on macOS. Use specific regions for better performance when capturing UI elements.',
+  description: 'Capture a screenshot of the entire screen or a specific region. Always saves to temp folder for later access. By default returns metadata (filename, dimensions, timestamp) to avoid large responses. Set returnBase64=true to get base64 data with optional compression. Essential for visual documentation, debugging UI issues, and capturing application state. Supports high-resolution captures and handles Retina displays automatically. Requires screen recording permission on macOS. Use specific regions for better performance when capturing UI elements.',
   schema: ScreenshotToolSchema,
   
   async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
@@ -85,6 +87,40 @@ export const screenshotHandler: ToolHandler = {
         );
       }
 
+      // Generate cache key for screenshot
+      const regionKey = CacheManagerImpl.generateRegionKey(args.region);
+      const screenshotCache = context.cacheManager.getScreenshotCache();
+      
+      // Check cache first (very short TTL for screenshots since they change frequently)
+      const cachedScreenshot = screenshotCache.get(`screenshot:${regionKey}`);
+      if (cachedScreenshot) {
+        logger.info('Screenshot cache hit', { region: args.region });
+        
+        // Share cached screenshot in context
+        context.shareScreenshot(cachedScreenshot);
+        
+        if (args.outputPath) {
+          await fs.mkdir(dirname(args.outputPath), { recursive: true });
+          await saveImage(cachedScreenshot, args.outputPath);
+          logger.info(`Cached screenshot saved to: ${args.outputPath}`);
+          
+          return {
+            content: [{
+              type: 'text',
+              text: `Screenshot saved to: ${args.outputPath}`
+            }]
+          };
+        } else {
+          const base64 = await imageToBase64(cachedScreenshot);
+          return {
+            content: [{
+              type: 'text',
+              text: `Screenshot retrieved from cache\n\nBase64 data: ${base64}`
+            }]
+          };
+        }
+      }
+
       const screenshot = await screenCaptureBreaker.execute(
         async () => {
           const result = captureRegion 
@@ -94,6 +130,9 @@ export const screenshotHandler: ToolHandler = {
           if (!result) {
             throw new ScreenCaptureError('Screenshot returned null');
           }
+          
+          // Cache the screenshot (very short TTL since screen content changes rapidly)
+          screenshotCache.set(`screenshot:${regionKey}`, result, 2000); // 2 seconds
           
           return result;
         },
@@ -123,22 +162,81 @@ export const screenshotHandler: ToolHandler = {
           await cleanupOldScreenshots();
           logger.info(`Screenshot saved to temp folder: ${tempPath}`);
           
-          const base64 = await imageToBase64(screenshot);
-          return {
-            content: [{
-              type: 'text',
-              text: `Screenshot captured and saved to temporary folder: ${filename}\n\nBase64 data: ${base64}`
-            }]
+          // Get image metadata
+          const metadata = await getImageMetadata(tempPath);
+          const screenshotMetadata = {
+            filename,
+            tempPath,
+            timestamp: new Date().toISOString(),
+            dimensions: {
+              width: screenshot.width,
+              height: screenshot.height
+            },
+            fileSize: metadata.fileSize,
+            success: true
           };
+          
+          if (args.returnBase64) {
+            try {
+              const base64 = await getCompressedBase64(tempPath, args.compressionQuality);
+              return {
+                content: [{
+                  type: 'text',
+                  text: JSON.stringify({
+                    ...screenshotMetadata,
+                    base64Data: base64
+                  }, null, 2)
+                }]
+              };
+            } catch (compressionError) {
+              logger.warn('Failed to compress image, returning uncompressed base64', compressionError as Error);
+              const base64 = await imageToBase64(screenshot);
+              return {
+                content: [{
+                  type: 'text',
+                  text: JSON.stringify({
+                    ...screenshotMetadata,
+                    base64Data: base64,
+                    compressionWarning: 'Returned uncompressed due to compression error'
+                  }, null, 2)
+                }]
+              };
+            }
+          } else {
+            return {
+              content: [{
+                type: 'text',
+                text: JSON.stringify(screenshotMetadata, null, 2)
+              }]
+            };
+          }
         } catch (error) {
-          logger.warn('Failed to save to temp folder, returning base64 only', error as Error);
-          const base64 = await imageToBase64(screenshot);
-          return {
-            content: [{
-              type: 'text',
-              text: base64
-            }]
-          };
+          logger.error('Failed to save screenshot to temp folder', error as Error);
+          
+          if (args.returnBase64) {
+            logger.warn('Falling back to base64 only response');
+            const base64 = await imageToBase64(screenshot);
+            return {
+              content: [{
+                type: 'text',
+                text: JSON.stringify({
+                  filename: null,
+                  tempPath: null,
+                  timestamp: new Date().toISOString(),
+                  dimensions: {
+                    width: screenshot.width,
+                    height: screenshot.height
+                  },
+                  fileSize: null,
+                  success: false,
+                  error: 'Failed to save to temp folder',
+                  base64Data: base64
+                }, null, 2)
+              }]
+            };
+          } else {
+            throw error;
+          }
         }
       }
     } finally {
@@ -155,7 +253,7 @@ export const listScreenshotsHandler: ToolHandler = {
   description: 'List all screenshots saved in the temporary folder',
   schema: ListScreenshotsToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(_args: any, _context: ExecutionContext): Promise<ToolResult> {
     try {
       await fs.mkdir(TEMP_SCREENSHOTS_FOLDER, { recursive: true });
       const files = await fs.readdir(TEMP_SCREENSHOTS_FOLDER);
@@ -207,7 +305,7 @@ export const viewScreenshotHandler: ToolHandler = {
   description: 'View/display a specific screenshot from the temporary folder',
   schema: ViewScreenshotToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     const filePath = join(TEMP_SCREENSHOTS_FOLDER, args.filename);
     
     try {
@@ -237,7 +335,7 @@ export const cleanupScreenshotsHandler: ToolHandler = {
   description: 'Clean up old screenshots from temporary folder',
   schema: CleanupScreenshotsToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     try {
       const files = await fs.readdir(TEMP_SCREENSHOTS_FOLDER);
       const screenshots = files
@@ -283,7 +381,7 @@ export const describeScreenshotHandler: ToolHandler = {
   description: 'Capture and comprehensively analyze a screenshot with AI-powered insights. Combines screen capture with OCR text extraction, UI element detection, and intelligent content analysis. Automatically saves screenshots for later reference and provides detailed descriptions of visual content, detected UI elements (buttons, links, dialogs, etc.), and actionable insights. Perfect for understanding screen content, documenting UI states, debugging interface issues, and enabling AI to comprehend visual context. Returns structured analysis including extracted text, clickable elements, element positions, and human-readable summary of screen contents.',
   schema: DescribeScreenshotToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     await ensurePermissions({ screenRecording: true });
     
     let captureRegion: Region | undefined;
@@ -353,7 +451,7 @@ export const listRecentScreenshotsHandler: ToolHandler = {
   description: 'List recently captured and saved screenshots with metadata including timestamps, file sizes, and basic information. Essential for accessing previously captured screenshots for comparison, analysis, or review. Returns chronologically sorted list of screenshot files with details like filename, capture time, file size, and dimensions when available. Use this to find specific screenshots by timestamp or to see what visual data is available for analysis. Commonly used before view_screenshot or extract_text_from_screenshot operations.',
   schema: ListRecentScreenshotsToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     try {
       await fs.mkdir(TEMP_SCREENSHOTS_FOLDER, { recursive: true });
       const files = await fs.readdir(TEMP_SCREENSHOTS_FOLDER);
@@ -421,13 +519,13 @@ export const extractTextFromScreenshotHandler: ToolHandler = {
   description: 'Extract text content from a previously saved screenshot file using advanced OCR (Optical Character Recognition). Perfect for retrieving text from screenshots taken earlier without needing to recapture the screen. Useful for analyzing text content from past screen states, extracting data from images, or processing visual text for further analysis. Use list_recent_screenshots first to find available screenshot files. Returns extracted text content with confidence levels and positioning information.',
   schema: ExtractTextFromScreenshotToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     const filePath = join(TEMP_SCREENSHOTS_FOLDER, args.filename);
     
     try {
       // For now, we'll load the image using sharp and convert to base64
       // since nut-js Image expects specific format
-      const imageBuffer = await fs.readFile(filePath);
+      const _imageBuffer = await fs.readFile(filePath);
       
       // We'll pass the file path to a modified OCR function
       // For now, return a placeholder
@@ -456,7 +554,7 @@ export const compareScreenshotsHandler: ToolHandler = {
   description: 'Compare two previously saved screenshots to identify differences, changes, or similarities between screen states. Useful for detecting UI changes, verifying automation results, monitoring application state changes, or debugging interface issues. Provides similarity metrics and identifies key differences between the compared images. Use list_recent_screenshots to find available screenshots for comparison. Returns detailed comparison results including similarity percentage and description of detected differences.',
   schema: CompareScreenshotsToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     const path1 = join(TEMP_SCREENSHOTS_FOLDER, args.screenshot1);
     const path2 = join(TEMP_SCREENSHOTS_FOLDER, args.screenshot2);
     
@@ -598,6 +696,42 @@ function extractTimestampFromFilename(filename: string): string | undefined {
     return match[1].replace(/_/g, ' ').replace(/-/g, ':');
   }
   return undefined;
+}
+
+/**
+ * Get image metadata including file size
+ */
+async function getImageMetadata(filePath: string): Promise<{ fileSize: string }> {
+  try {
+    const stats = await fs.stat(filePath);
+    return {
+      fileSize: `${(stats.size / 1024).toFixed(1)}KB`
+    };
+  } catch (_error) {
+    return {
+      fileSize: 'unknown'
+    };
+  }
+}
+
+/**
+ * Get compressed base64 data using JPEG compression
+ */
+async function getCompressedBase64(filePath: string, quality: number = 80): Promise<string> {
+  try {
+    const compressedBuffer = await sharp(filePath)
+      .jpeg({ quality, progressive: true })
+      .toBuffer();
+    
+    return `data:image/jpeg;base64,${compressedBuffer.toString('base64')}`;
+  } catch (_error) {
+    // Fallback to PNG if JPEG compression fails
+    const pngBuffer = await sharp(filePath)
+      .png({ compressionLevel: 6 })
+      .toBuffer();
+    
+    return `data:image/png;base64,${pngBuffer.toString('base64')}`;
+  }
 }
 
 // Export all handlers

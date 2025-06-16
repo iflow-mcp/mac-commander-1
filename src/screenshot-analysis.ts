@@ -268,29 +268,29 @@ export class ScreenshotAnalyzer {
     let clickable = false;
     let description = '';
     
-    // Button detection
-    if (this.isButtonText(text)) {
-      type = 'button';
-      clickable = true;
-      description = `Clickable button with text "${location.text}"`;
-    }
-    // Link detection
-    else if (this.isLinkText(text)) {
+    // Link detection (check first as it's most specific)
+    if (this.isLinkText(text)) {
       type = 'link';
       clickable = true;
       description = `Clickable link with text "${location.text}"`;
+    }
+    // Dialog detection (check early as it's specific)
+    else if (this.isDialogText(text)) {
+      type = 'dialog';
+      clickable = false;
+      description = `Dialog or modal with text "${location.text}"`;
+    }
+    // Button detection
+    else if (this.isButtonText(text)) {
+      type = 'button';
+      clickable = true;
+      description = `Clickable button with text "${location.text}"`;
     }
     // Text field detection (harder to detect from OCR alone)
     else if (this.isTextFieldIndicator(text)) {
       type = 'text_field';
       clickable = true;
       description = `Text input field labeled "${location.text}"`;
-    }
-    // Dialog detection
-    else if (this.isDialogText(text)) {
-      type = 'dialog';
-      clickable = false;
-      description = `Dialog or modal with text "${location.text}"`;
     }
     // Menu detection
     else if (this.isMenuText(text)) {

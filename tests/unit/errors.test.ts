@@ -405,9 +405,10 @@ describe('errors', () => {
       expect(isRetryableError(new AutomationError('Resource busy, please retry', 'drag'))).toBe(true);
     });
 
-    it('should handle case sensitivity in automation error messages', () => {
-      expect(isRetryableError(new AutomationError('TEMPORARY failure', 'click'))).toBe(false);
-      expect(isRetryableError(new AutomationError('BUSY system', 'type'))).toBe(false);
+    it('should handle case insensitive automation error messages', () => {
+      expect(isRetryableError(new AutomationError('TEMPORARY failure', 'click'))).toBe(true);
+      expect(isRetryableError(new AutomationError('BUSY system', 'type'))).toBe(true);
+      expect(isRetryableError(new AutomationError('Temporarily Unavailable', 'scroll'))).toBe(true);
     });
   });
 

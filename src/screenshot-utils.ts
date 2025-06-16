@@ -82,3 +82,61 @@ export async function getAllScreenshots(): Promise<string[]> {
     return [];
   }
 }
+
+/**
+ * Get screenshot metadata including file size and dimensions
+ */
+export async function getScreenshotMetadata(filename: string): Promise<{
+  filename: string;
+  path: string;
+  size: string;
+  modified: string;
+  dimensions?: { width: number; height: number };
+  exists: boolean;
+}> {
+  const filePath = getScreenshotPath(filename);
+  
+  try {
+    const stats = await fs.stat(filePath);
+    let dimensions: { width: number; height: number } | undefined;
+    
+    try {
+      // Try to get dimensions using sharp
+      const sharp = (await import('sharp')).default;
+      const metadata = await sharp(filePath).metadata();
+      if (metadata.width && metadata.height) {
+        dimensions = { width: metadata.width, height: metadata.height };
+      }
+    } catch {
+      // Ignore dimension errors
+    }
+    
+    return {
+      filename,
+      path: filePath,
+      size: `${(stats.size / 1024).toFixed(1)}KB`,
+      modified: stats.mtime.toISOString(),
+      dimensions,
+      exists: true
+    };
+  } catch {
+    return {
+      filename,
+      path: filePath,
+      size: '0KB',
+      modified: '',
+      exists: false
+    };
+  }
+}
+
+/**
+ * Extract timestamp from filename
+ */
+export function extractTimestampFromScreenshotFilename(filename: string): string | undefined {
+  const match = filename.match(/(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})/);
+  if (match) {
+    return match[1].replace(/T/, ' ').replace(/-/g, ':');
+  }
+  return undefined;
+}

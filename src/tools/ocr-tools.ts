@@ -4,12 +4,12 @@ import type { ToolHandler, ToolResult, ExecutionContext } from '../core/types.js
 import { logger } from '../logger.js';
 import { ensurePermissions } from '../permissions.js';
 import { screenCaptureBreaker, ocrBreaker } from '../circuit-breakers.js';
-import { ScreenCaptureError, OCRError, TimeoutError } from '../errors.js';
+import { ScreenCaptureError, OCRError } from '../errors.js';
 import { extractTextFromImage, getTextLocations } from '../ocr-utils.js';
-import { screenshotAnalyzer } from '../screenshot-analysis.js';
-import type { UIElement } from '../screenshot-analysis.js';
-import { saveImage } from '../image-utils.js';
+import { screenshotAnalyzer, type UIElement } from '../screenshot-analysis.js';
+import { saveImage, imageToBase64 } from '../image-utils.js';
 import { TEMP_SCREENSHOTS_FOLDER, generateScreenshotFilename } from '../screenshot-utils.js';
+import { CacheManagerImpl } from '../core/cache-manager.js';
 import { join } from 'path';
 import { promises as fs } from 'fs';
 
@@ -83,6 +83,22 @@ export const extractTextHandler: ToolHandler = {
       );
     }
     
+    // Generate cache key for this region
+    const regionKey = CacheManagerImpl.generateRegionKey(args.region);
+    const ocrCache = context.cacheManager.getOCRCache();
+    
+    // Check cache first
+    const cachedResult = ocrCache.get(`extract_text:${regionKey}`);
+    if (cachedResult) {
+      logger.info('OCR text extraction cache hit', { region: args.region });
+      return {
+        content: [{
+          type: 'text',
+          text: cachedResult || 'No text found'
+        }]
+      };
+    }
+    
     const screenshot = await screenCaptureBreaker.execute(
       async () => {
         const result = captureRegion 
@@ -98,11 +114,44 @@ export const extractTextHandler: ToolHandler = {
       'extract_text_capture'
     );
     
+    // Generate a more specific cache key using image hash
+    let imageHash = '';
+    try {
+      const imageBuffer = await imageToBase64(screenshot);
+      imageHash = CacheManagerImpl.generateImageHash(Buffer.from(imageBuffer, 'base64'));
+      const specificCacheKey = `extract_text:${imageHash}:${regionKey}`;
+      
+      // Check cache again with the specific image hash
+      const specificCachedResult = ocrCache.get(specificCacheKey);
+      if (specificCachedResult) {
+        logger.info('OCR text extraction cache hit (image hash)', { 
+          region: args.region, 
+          imageHash: imageHash.substring(0, 8) 
+        });
+        return {
+          content: [{
+            type: 'text',
+            text: specificCachedResult || 'No text found'
+          }]
+        };
+      }
+    } catch (error) {
+      logger.warn('Failed to generate image hash for caching', error as Error);
+    }
+    
     const extractedText = await ocrBreaker.execute(
       async () => {
         context.performanceTracker.startTimer('ocr_extract');
         try {
           const text = await extractTextFromImage(screenshot);
+          
+          // Cache the result with multiple cache keys for different scenarios
+          if (imageHash) {
+            const specificCacheKey = `extract_text:${imageHash}:${regionKey}`;
+            ocrCache.set(specificCacheKey, text, 30000); // 30 seconds for specific image
+          }
+          ocrCache.set(`extract_text:${regionKey}`, text, 5000); // 5 seconds for region-based cache
+          
           return text;
         } catch (error) {
           throw new OCRError(
@@ -155,6 +204,18 @@ export const findTextHandler: ToolHandler = {
       );
     }
     
+    // Generate cache key for this search
+    const regionKey = CacheManagerImpl.generateRegionKey(args.region);
+    const searchKey = `find_text:${args.text.toLowerCase()}:${regionKey}`;
+    const ocrCache = context.cacheManager.getOCRCache();
+    
+    // Check cache first
+    const cachedResult = ocrCache.get(searchKey);
+    if (cachedResult) {
+      logger.info('Find text cache hit', { searchText: args.text, region: args.region });
+      return cachedResult;
+    }
+    
     const screenshot = await screenCaptureBreaker.execute(
       async () => {
         const result = captureRegion 
@@ -194,8 +255,10 @@ export const findTextHandler: ToolHandler = {
       matches: textLocations.length 
     });
     
+    let result: ToolResult;
+    
     if (textLocations.length === 0) {
-      return {
+      result = {
         content: [{
           type: 'text',
           text: JSON.stringify({
@@ -205,41 +268,46 @@ export const findTextHandler: ToolHandler = {
           }, null, 2)
         }]
       };
+    } else {
+      // Return all matches with coordinates
+      result = {
+        content: [{
+          type: 'text',
+          text: JSON.stringify({
+            found: true,
+            searchText: args.text,
+            matches: textLocations.map(loc => ({
+              text: loc.text,
+              x: captureRegion ? captureRegion.left + loc.x : loc.x,
+              y: captureRegion ? captureRegion.top + loc.y : loc.y,
+              width: loc.width,
+              height: loc.height,
+              confidence: loc.confidence,
+              center: {
+                x: (captureRegion ? captureRegion.left + loc.x : loc.x) + loc.width / 2,
+                y: (captureRegion ? captureRegion.top + loc.y : loc.y) + loc.height / 2
+              }
+            })),
+            bestMatch: textLocations[0] ? {
+              text: textLocations[0].text,
+              x: captureRegion ? captureRegion.left + textLocations[0].x : textLocations[0].x,
+              y: captureRegion ? captureRegion.top + textLocations[0].y : textLocations[0].y,
+              width: textLocations[0].width,
+              height: textLocations[0].height,
+              center: {
+                x: (captureRegion ? captureRegion.left + textLocations[0].x : textLocations[0].x) + textLocations[0].width / 2,
+                y: (captureRegion ? captureRegion.top + textLocations[0].y : textLocations[0].y) + textLocations[0].height / 2
+              }
+            } : null
+          }, null, 2)
+        }]
+      };
     }
     
-    // Return all matches with coordinates
-    return {
-      content: [{
-        type: 'text',
-        text: JSON.stringify({
-          found: true,
-          searchText: args.text,
-          matches: textLocations.map(loc => ({
-            text: loc.text,
-            x: captureRegion ? captureRegion.left + loc.x : loc.x,
-            y: captureRegion ? captureRegion.top + loc.y : loc.y,
-            width: loc.width,
-            height: loc.height,
-            confidence: loc.confidence,
-            center: {
-              x: (captureRegion ? captureRegion.left + loc.x : loc.x) + loc.width / 2,
-              y: (captureRegion ? captureRegion.top + loc.y : loc.y) + loc.height / 2
-            }
-          })),
-          bestMatch: textLocations[0] ? {
-            text: textLocations[0].text,
-            x: captureRegion ? captureRegion.left + textLocations[0].x : textLocations[0].x,
-            y: captureRegion ? captureRegion.top + textLocations[0].y : textLocations[0].y,
-            width: textLocations[0].width,
-            height: textLocations[0].height,
-            center: {
-              x: (captureRegion ? captureRegion.left + textLocations[0].x : textLocations[0].x) + textLocations[0].width / 2,
-              y: (captureRegion ? captureRegion.top + textLocations[0].y : textLocations[0].y) + textLocations[0].height / 2
-            }
-          } : null
-        }, null, 2)
-      }]
-    };
+    // Cache the result (shorter TTL for text searches since screen content changes frequently)
+    ocrCache.set(searchKey, result, 3000); // 3 seconds
+    
+    return result;
   },
   
   async validatePermissions() {
@@ -255,7 +323,7 @@ export const waitForElementHandler: ToolHandler = {
   description: 'Wait for specific text or UI element to appear on screen before continuing. Essential for handling dynamic content, loading screens, and asynchronous UI updates. Polls the screen at regular intervals until the target text appears or timeout is reached. Use this before interacting with elements that may take time to load. Returns success/failure status and location of found element if successful.',
   schema: WaitForElementToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     await ensurePermissions({ screenRecording: true });
     
     const startTime = Date.now();
@@ -265,9 +333,9 @@ export const waitForElementHandler: ToolHandler = {
     while (!found && (Date.now() - startTime) < args.timeout) {
       try {
         // Take screenshot
-        let captureRegion: Region | undefined;
+        let _captureRegion: Region | undefined;
         if (args.region) {
-          captureRegion = new Region(
+          _captureRegion = new Region(
             args.region.x,
             args.region.y,
             args.region.width,
@@ -354,7 +422,7 @@ export const findUIElementsHandler: ToolHandler = {
   description: 'Capture a screenshot and intelligently detect and analyze UI elements including buttons, text fields, links, dialogs, menus, and other interactive components. Uses AI-powered element detection to identify clickable elements, determine their purposes, and provide precise coordinates for automation. Essential for understanding interface layouts, finding interactive elements, and planning automation workflows. Returns detailed information about each detected element including type, position, text content, clickability, and descriptive analysis. Perfect for dynamic UI exploration and automation planning.',
   schema: FindUIElementsToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     await ensurePermissions({ screenRecording: true });
     
     let captureRegion: Region | undefined;
@@ -397,7 +465,7 @@ export const findUIElementsHandler: ToolHandler = {
     let elements = analysis.detectedElements;
     if (args.elementTypes && args.elementTypes.length > 0) {
       elements = elements.filter((elem: UIElement) => 
-        args.elementTypes!.includes(elem.type as any)
+        args.elementTypes.includes(elem.type as any)
       );
     }
     
@@ -449,7 +517,7 @@ export const extractTextFromScreenshotHandler: ToolHandler = {
   description: 'Extract text content from a previously saved screenshot file using advanced OCR (Optical Character Recognition). Perfect for retrieving text from screenshots taken earlier without needing to recapture the screen. Useful for analyzing text content from past screen states, extracting data from images, or processing visual text for further analysis. Use list_recent_screenshots first to find available screenshot files. Returns extracted text content with confidence levels and positioning information.',
   schema: ExtractTextFromScreenshotToolSchema,
   
-  async execute(args: any, context: ExecutionContext): Promise<ToolResult> {
+  async execute(args: any, _context: ExecutionContext): Promise<ToolResult> {
     const filePath = join(TEMP_SCREENSHOTS_FOLDER, args.filename);
     
     try {
@@ -457,7 +525,7 @@ export const extractTextFromScreenshotHandler: ToolHandler = {
       await fs.access(filePath);
       
       // Load the image file
-      const imageBuffer = await fs.readFile(filePath);
+      const _imageBuffer = await fs.readFile(filePath);
       
       // Create a temporary Image object from the buffer
       // Note: This is a placeholder - in a real implementation, we'd need to convert the buffer to nut-js Image format

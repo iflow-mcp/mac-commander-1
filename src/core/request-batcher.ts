@@ -283,7 +283,10 @@ export class RequestBatcher extends EventEmitter {
       
       // Continue processing if there are more requests and we haven't reached max concurrent batches
       if (this.requestQueue.length > 0 && this.activeBatches.size < this.config.maxConcurrentBatches) {
-        this.scheduleBatchProcessing();
+        // Use setImmediate to break the call stack and avoid infinite recursion
+        setImmediate(() => {
+          this.scheduleBatchProcessing();
+        });
       }
     }
   }
@@ -507,11 +510,15 @@ export class RequestBatcher extends EventEmitter {
   private scheduleBatchProcessing(): void {
     if (this.batchTimer) {
       clearTimeout(this.batchTimer);
+      this.batchTimer = null;
     }
 
-    this.batchTimer = setTimeout(() => {
-      this.processBatchQueue();
-    }, this.config.batchTimeout);
+    // Only schedule if there are requests to process and we're not already processing
+    if (this.requestQueue.length > 0 && !this.isProcessing) {
+      this.batchTimer = setTimeout(() => {
+        this.processBatchQueue();
+      }, this.config.batchTimeout);
+    }
   }
 
   /**
@@ -616,7 +623,16 @@ export class RequestBatcher extends EventEmitter {
    * Clear all pending requests
    */
   clearQueue(): void {
-    this.requestQueue.forEach(request => {
+    const requestsToReject = [...this.requestQueue];
+    this.requestQueue.length = 0;
+    
+    if (this.batchTimer) {
+      clearTimeout(this.batchTimer);
+      this.batchTimer = null;
+    }
+    
+    // Reject all pending requests
+    requestsToReject.forEach(request => {
       // Use setImmediate to avoid synchronous rejection issues
       setImmediate(() => {
         try {
@@ -626,12 +642,6 @@ export class RequestBatcher extends EventEmitter {
         }
       });
     });
-    this.requestQueue.length = 0;
-    
-    if (this.batchTimer) {
-      clearTimeout(this.batchTimer);
-      this.batchTimer = null;
-    }
     
     logger.debug('Request queue cleared');
   }
