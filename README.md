@@ -26,6 +26,7 @@ An MCP (Model Context Protocol) server that allows AI coding tools like **Claude
 
 **🎆 What makes this special?**
 - ✨ **Visual AI**: Your AI can actually see what's on your screen
+- 🎯 **Smart UI Detection**: Advanced element detection finds buttons, forms, and controls without relying on text
 - 🗾 **Error Detection**: Automatically finds bugs and error dialogs
 - 🔄 **Full Control**: Click, type, and navigate just like a human
 - 📱 **App Testing**: Perfect for testing mobile apps, desktop software, or web interfaces
@@ -386,6 +387,17 @@ Wait for a specified amount of time.
 Parameters:
 - `milliseconds`: Time to wait
 
+### wait_for_element
+Wait for specific text or UI element to appear on screen before continuing. Essential for handling dynamic content, loading screens, and asynchronous UI updates.
+
+Parameters:
+- `text`: Text to wait for on screen
+- `timeout`: Maximum wait time in milliseconds (default: 10000)
+- `pollInterval`: How often to check in milliseconds (default: 500)
+- `region` (optional): Specific region to search in with `x`, `y`, `width`, `height` coordinates
+
+Returns success/failure status and location of found element if successful. Perfect for waiting for buttons to become available, dialogs to appear, or loading indicators to disappear.
+
 ### get_screen_info
 Get information about the screen dimensions.
 
@@ -454,6 +466,43 @@ Parameters:
 - Search for "Submit" → Finds "Subm1t", "SUBMIT", "submit" (OCR variations)
 - Search for "Login" → Matches "Log1n", "LOGIN", "Iog in" (common OCR errors)
 - Search for "Cancel" → Finds "Cancei", "CANCEL", "cancel" (character misrecognition)
+
+### find_ui_elements
+Advanced UI element detection system that intelligently identifies interactive components using multiple detection strategies. Unlike text-only detection, this tool can accurately find buttons, text fields, dropdowns, and other UI elements even when they don't contain visible text. Perfect for modern applications with visual-only buttons, icons, and complex layouts.
+
+Parameters:
+- `autoSave` (optional): Whether to save the screenshot for analysis (default: true)
+- `elementTypes` (optional): Array of specific element types to detect: `['button', 'text_field', 'link', 'image', 'icon', 'dialog', 'menu', 'window', 'checkbox', 'radio_button', 'dropdown', 'slider', 'tab', 'toolbar', 'list', 'table', 'scrollbar', 'other']`
+- `region` (optional): Specific region to analyze with `x`, `y`, `width`, `height` coordinates
+
+**Detection Strategies:**
+- **Visual Analysis**: Detects UI elements based on shape, color, and visual patterns
+- **OCR Text Recognition**: Identifies elements with text content and labels
+- **Color Pattern Analysis**: Recognizes macOS system colors and UI themes
+- **Shape Detection**: Finds rectangular buttons, rounded elements, and geometric patterns
+- **Context Analysis**: Groups related elements and understands spatial relationships
+
+**macOS-Specific Features:**
+- **Apple HIG Compliance**: Optimized for Apple Human Interface Guidelines
+- **System Color Recognition**: Detects standard macOS button colors (#007AFF, #34C759, #FF3B30, etc.)
+- **Touch Target Validation**: Ensures elements meet minimum 44x44 pixel requirements
+- **Native UI Patterns**: Recognizes standard macOS dialogs, menus, and controls
+
+**Output Format:**
+Returns comprehensive element information including:
+- Element type and subtype classification
+- Precise coordinates and clickable center points
+- Confidence scores and detection methods used
+- Visual features (colors, border radius, shadows)
+- Interactive validation results
+- Element state (enabled/disabled/selected)
+- Contextual relationships with nearby elements
+
+**Example Use Cases:**
+- Find all clickable buttons in a dialog: `elementTypes: ['button']`
+- Detect form elements: `elementTypes: ['text_field', 'button', 'dropdown']`
+- Locate menu items: `elementTypes: ['menu', 'link']`
+- Find all interactive elements: (no elementTypes filter)
 
 ### drag_drop
 Drag from one point to another with customizable duration and smoothness.
@@ -613,6 +662,13 @@ Once configured, you can ask your AI assistant to:
 - "Look for any text containing 'error' on screen"
 - "Read the text in the dialog box"
 
+**UI Element Detection**:
+- "Find all clickable buttons on this screen"
+- "Detect text fields and form elements in this dialog"
+- "Locate all interactive elements (buttons, links, dropdowns)"
+- "Identify the toolbar and menu elements visually"
+- "Find UI elements by type: buttons, text fields, and checkboxes"
+
 **Error Detection**:
 - "Check if there are any error dialogs on screen"
 - "Look for error messages in my app"
@@ -704,6 +760,76 @@ Once configured, you can ask your AI assistant to:
 2. Hover over the menu for 1 second
 3. Click and wait for dropdown
 4. Move down by 50 pixels and click the option"
+```
+
+### 🎯 UI Element Detection Examples
+
+**Smart Button Detection**:
+```
+"Find all clickable buttons in this dialog:
+1. Use find_ui_elements to detect all interactive buttons
+2. Identify the 'Cancel' and 'OK' buttons by their visual characteristics
+3. Click the 'OK' button using the returned coordinates
+4. Verify the action was successful"
+```
+
+**Form Automation with Visual Detection**:
+```
+"Help me fill out this form automatically:
+1. Use find_ui_elements with elementTypes: ['text_field', 'button', 'dropdown']
+2. Locate the username text field (even if it has no label)
+3. Click the field and enter 'john.doe@example.com'
+4. Find the password field using visual detection
+5. Enter the password and click the submit button"
+```
+
+**Modern App UI Navigation**:
+```
+"Navigate this modern app with icon-only buttons:
+1. Use find_ui_elements to detect all clickable elements
+2. Find buttons by their visual characteristics (not text)
+3. Identify the settings gear icon using shape and color analysis
+4. Click the settings button and verify the menu opens"
+```
+
+**macOS Dialog Interaction**:
+```
+"Handle this system dialog intelligently:
+1. Use find_ui_elements to detect dialog structure
+2. Identify the dialog type (alert, confirmation, file picker)
+3. Find all available actions (buttons, checkboxes, dropdowns)
+4. Choose the appropriate action based on the dialog context
+5. Verify the dialog was dismissed correctly"
+```
+
+**Complex Layout Analysis**:
+```
+"Analyze this complex application layout:
+1. Use find_ui_elements to map all UI components
+2. Group related elements (toolbars, sidebars, content areas)
+3. Identify interactive vs. static elements
+4. Create a clickable element map for automation
+5. Test clicking each interactive element"
+```
+
+**Responsive UI Testing**:
+```
+"Test this responsive interface across different states:
+1. Take a screenshot and analyze initial UI state
+2. Use find_ui_elements to detect all interactive components
+3. Click elements to change the interface state
+4. Re-analyze the UI to detect new/changed elements
+5. Verify all states are working correctly"
+```
+
+**Visual-Only Element Detection**:
+```
+"Find elements without any text labels:
+1. Use find_ui_elements with visual analysis only
+2. Detect icon buttons, image buttons, and graphic controls
+3. Identify element states (enabled/disabled/selected)
+4. Test interactivity of visual-only elements
+5. Map the visual UI structure for automation"
 ```
 
 ## 🚀 Performance Improvements
