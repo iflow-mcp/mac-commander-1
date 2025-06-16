@@ -1,5 +1,4 @@
-import { createWorker } from 'tesseract.js';
-import type { Worker } from 'tesseract.js';
+import { createWorker, type Worker } from 'tesseract.js';
 import { Image, Region } from '@nut-tree-fork/nut-js';
 import { imageToBase64 } from './image-utils.js';
 import { logger } from './logger.js';
@@ -52,20 +51,47 @@ function calculateImageHash(base64: string): string {
 }
 
 /**
+ * Configure OCR settings
+ */
+export function configureOCR(config: Partial<OCRConfig>): void {
+  currentConfig = { ...currentConfig, ...config };
+  logger.info('OCR configuration updated', currentConfig);
+}
+
+/**
+ * Get current OCR configuration
+ */
+export function getOCRConfig(): OCRConfig {
+  return { ...currentConfig };
+}
+
+/**
+ * Reset OCR configuration to defaults
+ */
+export function resetOCRConfig(): void {
+  currentConfig = { ...DEFAULT_OCR_CONFIG };
+  logger.info('OCR configuration reset to defaults');
+}
+
+/**
  * Clean expired cache entries
  */
 function cleanCache(): void {
+  if (!currentConfig.cacheEnabled) {
+    return;
+  }
+  
   const now = Date.now();
   for (const [key, entry] of ocrCache.entries()) {
-    if (now - entry.timestamp > CACHE_TTL) {
+    if (now - entry.timestamp > currentConfig.cacheTTL) {
       ocrCache.delete(key);
     }
   }
   
   // If cache is still too large, remove oldest entries
-  if (ocrCache.size > MAX_CACHE_SIZE) {
+  if (ocrCache.size > currentConfig.maxCacheSize) {
     const entries = Array.from(ocrCache.entries()).sort((a, b) => a[1].timestamp - b[1].timestamp);
-    const toRemove = entries.slice(0, ocrCache.size - MAX_CACHE_SIZE);
+    const toRemove = entries.slice(0, ocrCache.size - currentConfig.maxCacheSize);
     for (const [key] of toRemove) {
       ocrCache.delete(key);
     }
@@ -114,9 +140,10 @@ function calculateSimilarity(str1: string, str2: string): number {
 /**
  * Check if text matches search criteria with fuzzy matching
  */
-function isTextMatch(text: string, searchText: string, threshold = 0.8): boolean {
+function isTextMatch(text: string, searchText: string, threshold?: number): boolean {
   const normalizedText = text.toLowerCase().trim();
   const normalizedSearch = searchText.toLowerCase().trim();
+  const effectiveThreshold = threshold ?? currentConfig.fuzzyMatchThreshold;
   
   // Exact match
   if (normalizedText.includes(normalizedSearch)) {
@@ -132,14 +159,14 @@ function isTextMatch(text: string, searchText: string, threshold = 0.8): boolean
     
     // Fuzzy matching for individual words
     const similarity = calculateSimilarity(word, normalizedSearch);
-    if (similarity >= threshold) {
+    if (similarity >= effectiveThreshold) {
       return true;
     }
   }
   
   // Fuzzy matching for the entire text
   const similarity = calculateSimilarity(normalizedText, normalizedSearch);
-  return similarity >= threshold;
+  return similarity >= effectiveThreshold;
 }
 
 // Legacy single worker for backward compatibility
@@ -201,45 +228,66 @@ async function performOCRWithCache(base64: string, priority = OCRTaskPriority.NO
   // Clean cache periodically
   cleanCache();
   
-  // Check cache first
-  const hash = calculateImageHash(base64);
-  const cacheKey = `ocr_${hash}`;
-  const cachedEntry = ocrCache.get(cacheKey);
-  
-  if (cachedEntry && (Date.now() - cachedEntry.timestamp < CACHE_TTL)) {
-    logger.debug('OCR cache hit', { hash });
-    return cachedEntry.result;
+  // Check cache first if enabled
+  if (currentConfig.cacheEnabled) {
+    const hash = calculateImageHash(base64);
+    const cacheKey = `ocr_${hash}`;
+    const cachedEntry = ocrCache.get(cacheKey);
+    
+    if (cachedEntry && (Date.now() - cachedEntry.timestamp < currentConfig.cacheTTL)) {
+      logger.debug('OCR cache hit', { hash });
+      return cachedEntry.result;
+    }
   }
   
-  logger.debug('OCR cache miss, performing recognition', { hash });
+  logger.debug('OCR cache miss, performing recognition');
   
   let result: any;
-  if (useWorkerPool) {
-    // Use worker pool for concurrent OCR operations
-    const workerPool = getOCRWorkerPool();
-    result = await workerPool.recognize(base64, priority, 30000);
-  } else {
-    // Legacy single worker implementation
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => {
-        reject(new TimeoutError('OCR recognition', 30000));
-      }, 30000);
-    });
+  try {
+    if (useWorkerPool) {
+      // Use worker pool for concurrent OCR operations
+      const workerPool = getOCRWorkerPool();
+      result = await workerPool.recognize(base64, priority, currentConfig.timeoutMs);
+    } else {
+      // Legacy single worker implementation
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        setTimeout(() => {
+          reject(new TimeoutError('OCR recognition', currentConfig.timeoutMs));
+        }, currentConfig.timeoutMs);
+      });
+      
+      result = await Promise.race([
+        legacyWorker!.recognize(base64),
+        timeoutPromise
+      ]);
+    }
     
-    result = await Promise.race([
-      legacyWorker!.recognize(base64),
-      timeoutPromise
-    ]);
+    // Validate result structure
+    if (!result || !result.data) {
+      throw new OCRError('Invalid OCR result structure');
+    }
+    
+    // Cache the result if caching is enabled
+    if (currentConfig.cacheEnabled) {
+      const hash = calculateImageHash(base64);
+      const cacheKey = `ocr_${hash}`;
+      ocrCache.set(cacheKey, {
+        timestamp: Date.now(),
+        result,
+        hash
+      });
+    }
+    
+    return result;
+  } catch (error) {
+    if (error instanceof TimeoutError) {
+      throw new OCRError(`OCR recognition timed out after ${currentConfig.timeoutMs}ms`);
+    }
+    if (error instanceof OCRError) {
+      throw error;
+    }
+    throw new OCRError(`OCR recognition failed: ${error instanceof Error ? error.message : String(error)}`);
   }
-  
-  // Cache the result
-  ocrCache.set(cacheKey, {
-    timestamp: Date.now(),
-    result,
-    hash
-  });
-  
-  return result;
 }
 
 export async function extractTextFromImage(image: Image, region?: Region, priority = OCRTaskPriority.NORMAL): Promise<string> {
@@ -318,7 +366,7 @@ export async function getTextLocations(image: Image, searchText?: string, region
     const allLocations: TextLocation[] = [];
     
     // Extract all text locations with confidence filtering
-    const minConfidence = 50; // Configurable confidence threshold
+    const minConfidence = currentConfig.minConfidence;
     
     if ('words' in data && Array.isArray(data.words)) {
       for (const word of data.words as any[]) {
@@ -343,7 +391,7 @@ export async function getTextLocations(image: Image, searchText?: string, region
       logger.debug('Filtering locations by search text', { searchTerm, totalLocations: allLocations.length });
       
       filteredLocations = allLocations.filter(location => {
-        const matches = isTextMatch(location.text, searchTerm, 0.7); // Lower threshold for more matches
+        const matches = isTextMatch(location.text, searchTerm, currentConfig.fuzzyMatchThreshold);
         if (matches) {
           logger.debug('Text match found', { 
             locationText: location.text, 
@@ -354,11 +402,11 @@ export async function getTextLocations(image: Image, searchText?: string, region
         return matches;
       });
       
-      // If no fuzzy matches found, try with even lower threshold
+      // If no fuzzy matches found, try with relaxed threshold
       if (filteredLocations.length === 0) {
         logger.debug('No matches with standard threshold, trying relaxed matching');
         filteredLocations = allLocations.filter(location => 
-          isTextMatch(location.text, searchTerm, 0.5)
+          isTextMatch(location.text, searchTerm, currentConfig.relaxedFuzzyThreshold)
         );
       }
       
@@ -459,14 +507,14 @@ export async function getTextLocationsFromImages(
     // Sequential processing for legacy worker
     const results: TextLocation[][] = [];
     for (const image of images) {
-      const locations = await getTextLocations(image, undefined, priority);
+      const locations = await getTextLocations(image, undefined, undefined, priority);
       results.push(locations);
     }
     return results;
   }
 
   // Concurrent processing with worker pool
-  const promises = images.map(image => getTextLocations(image, undefined, priority));
+  const promises = images.map(image => getTextLocations(image, undefined, undefined, priority));
   return Promise.all(promises);
 }
 
@@ -483,7 +531,20 @@ export async function findTextWithOptions(
     minConfidence?: number;
   } = {}
 ): Promise<TextLocation[]> {
-  const { region, priority = OCRTaskPriority.NORMAL, fuzzyThreshold = 0.7, minConfidence = 50 } = options;
+  const { 
+    region, 
+    priority = OCRTaskPriority.NORMAL, 
+    minConfidence = currentConfig.minConfidence 
+  } = options;
+  
+  // Temporarily override config if options are provided
+  const originalConfig = { ...currentConfig };
+  if (options.fuzzyThreshold !== undefined) {
+    currentConfig.fuzzyMatchThreshold = options.fuzzyThreshold;
+  }
+  if (options.minConfidence !== undefined) {
+    currentConfig.minConfidence = options.minConfidence;
+  }
   
   try {
     const locations = await getTextLocations(image, searchText, region, priority);
@@ -493,6 +554,9 @@ export async function findTextWithOptions(
   } catch (error) {
     logger.error('Error in enhanced text search', error as Error, { searchText, options });
     return [];
+  } finally {
+    // Restore original config
+    currentConfig = originalConfig;
   }
 }
 
@@ -504,8 +568,8 @@ export function getOCRCacheStats() {
   let validEntries = 0;
   let expiredEntries = 0;
   
-  for (const [key, entry] of ocrCache.entries()) {
-    if (now - entry.timestamp < CACHE_TTL) {
+  for (const [, entry] of ocrCache.entries()) {
+    if (now - entry.timestamp < currentConfig.cacheTTL) {
       validEntries++;
     } else {
       expiredEntries++;
@@ -516,7 +580,10 @@ export function getOCRCacheStats() {
     totalEntries: ocrCache.size,
     validEntries,
     expiredEntries,
-    cacheHitRate: validEntries / Math.max(1, ocrCache.size)
+    cacheHitRate: validEntries / Math.max(1, ocrCache.size),
+    cacheEnabled: currentConfig.cacheEnabled,
+    cacheTTL: currentConfig.cacheTTL,
+    maxCacheSize: currentConfig.maxCacheSize
   };
 }
 

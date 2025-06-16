@@ -99,6 +99,13 @@ import {
   extractTextFromImages,
   getTextLocationsFromImages,
   OCRTaskPriority,
+  configureOCR,
+  getOCRConfig,
+  resetOCRConfig,
+  findTextWithOptions,
+  getOCRCacheStats,
+  clearOCRCache,
+  type OCRConfig,
 } from '../../src/ocr-utils';
 
 // Get the mocked functions for assertions
@@ -531,8 +538,412 @@ describe('ocr-utils', () => {
         data: new Uint8Array(100 * 100 * 3),
       };
 
-      const locations = await getTextLocations(mockImage as any, undefined, OCRTaskPriority.URGENT);
+      const locations = await getTextLocations(mockImage as any, undefined, undefined, OCRTaskPriority.URGENT);
       expect(locations).toHaveLength(3);
+    });
+  });
+
+  describe('OCR Configuration', () => {
+    beforeEach(() => {
+      resetOCRConfig();
+    });
+
+    afterEach(() => {
+      resetOCRConfig();
+    });
+
+    it('should have default configuration', () => {
+      const config = getOCRConfig();
+      expect(config.minConfidence).toBe(50);
+      expect(config.fuzzyMatchThreshold).toBe(0.7);
+      expect(config.relaxedFuzzyThreshold).toBe(0.5);
+      expect(config.cacheEnabled).toBe(true);
+      expect(config.cacheTTL).toBe(30000);
+      expect(config.maxCacheSize).toBe(100);
+      expect(config.timeoutMs).toBe(30000);
+    });
+
+    it('should allow partial configuration updates', () => {
+      configureOCR({ minConfidence: 75, fuzzyMatchThreshold: 0.8 });
+      
+      const config = getOCRConfig();
+      expect(config.minConfidence).toBe(75);
+      expect(config.fuzzyMatchThreshold).toBe(0.8);
+      expect(config.relaxedFuzzyThreshold).toBe(0.5); // Should remain default
+      expect(config.cacheEnabled).toBe(true); // Should remain default
+    });
+
+    it('should reset configuration to defaults', () => {
+      configureOCR({ minConfidence: 80, cacheEnabled: false });
+      resetOCRConfig();
+      
+      const config = getOCRConfig();
+      expect(config.minConfidence).toBe(50);
+      expect(config.cacheEnabled).toBe(true);
+    });
+  });
+
+  describe('Fuzzy Text Matching', () => {
+    const mockImage = {
+      width: 100,
+      height: 100,
+      channels: 3,
+      data: new Uint8Array(100 * 100 * 3),
+    };
+
+    beforeEach(async () => {
+      await initializeOCR();
+      resetOCRConfig();
+    });
+
+    it('should find exact text matches', async () => {
+      const locations = await getTextLocations(mockImage as any, 'Mock');
+      expect(locations).toHaveLength(1);
+      expect(locations[0].text).toBe('Mock');
+    });
+
+    it('should find case-insensitive matches', async () => {
+      const locations = await getTextLocations(mockImage as any, 'mock');
+      expect(locations).toHaveLength(1);
+      expect(locations[0].text).toBe('Mock');
+    });
+
+    it('should find partial matches', async () => {
+      const locations = await getTextLocations(mockImage as any, 'oc');
+      expect(locations).toHaveLength(1);
+      expect(locations[0].text).toBe('Mock');
+    });
+
+    it('should handle fuzzy matching with typos', async () => {
+      // Test with a typo that should still match within threshold
+      const locations = await getTextLocations(mockImage as any, 'Mok'); // Missing 'c'
+      expect(locations.length).toBeGreaterThan(0);
+    });
+
+    it('should respect fuzzy match threshold configuration', async () => {
+      configureOCR({ fuzzyMatchThreshold: 0.9 }); // Very strict matching
+      
+      const locations = await getTextLocations(mockImage as any, 'Mok');
+      // Should find fewer matches with stricter threshold
+      expect(locations.length).toBeLessThanOrEqual(1);
+    });
+
+    it('should fall back to relaxed matching when no strict matches found', async () => {
+      configureOCR({ fuzzyMatchThreshold: 0.99 }); // Very strict
+      
+      const locations = await getTextLocations(mockImage as any, 'xyz'); // No match
+      expect(locations).toHaveLength(0); // Should not find relaxed matches for completely different text
+    });
+
+    it('should sort results by similarity and confidence', async () => {
+      mockWorkerPool.recognize.mockResolvedValueOnce({
+        data: {
+          text: 'Mock Test Mock2',
+          words: [
+            {
+              text: 'Mock',
+              bbox: { x0: 10, y0: 10, x1: 50, y1: 30 },
+              confidence: 95,
+            },
+            {
+              text: 'Test',
+              bbox: { x0: 60, y0: 10, x1: 90, y1: 30 },
+              confidence: 85,
+            },
+            {
+              text: 'Mock2',
+              bbox: { x0: 100, y0: 10, x1: 140, y1: 30 },
+              confidence: 90,
+            },
+          ],
+        },
+      });
+
+      const locations = await getTextLocations(mockImage as any, 'Mock');
+      expect(locations).toHaveLength(2);
+      
+      // Should prioritize exact match over partial match
+      expect(locations[0].text).toBe('Mock');
+      expect(locations[1].text).toBe('Mock2');
+    });
+  });
+
+  describe('OCR Caching', () => {
+    const mockImage = {
+      width: 100,
+      height: 100,
+      channels: 3,
+      data: new Uint8Array(100 * 100 * 3),
+    };
+
+    beforeEach(async () => {
+      await initializeOCR();
+      resetOCRConfig();
+      clearOCRCache();
+    });
+
+    afterEach(() => {
+      clearOCRCache();
+    });
+
+    it('should cache OCR results', async () => {
+      await extractTextFromImage(mockImage as any);
+      await extractTextFromImage(mockImage as any); // Second call should use cache
+      
+      const stats = getOCRCacheStats();
+      expect(stats.totalEntries).toBeGreaterThan(0);
+      expect(stats.cacheEnabled).toBe(true);
+    });
+
+    it('should respect cache configuration', async () => {
+      configureOCR({ cacheEnabled: false });
+      
+      await extractTextFromImage(mockImage as any);
+      
+      const stats = getOCRCacheStats();
+      expect(stats.totalEntries).toBe(0);
+      expect(stats.cacheEnabled).toBe(false);
+    });
+
+    it('should expire cache entries after TTL', async () => {
+      configureOCR({ cacheTTL: 100 }); // Very short TTL
+      
+      await extractTextFromImage(mockImage as any);
+      
+      // Wait for cache to expire
+      await new Promise(resolve => setTimeout(resolve, 150));
+      
+      const stats = getOCRCacheStats();
+      expect(stats.expiredEntries).toBeGreaterThan(0);
+    });
+
+    it('should provide cache statistics', () => {
+      const stats = getOCRCacheStats();
+      expect(stats).toHaveProperty('totalEntries');
+      expect(stats).toHaveProperty('validEntries');
+      expect(stats).toHaveProperty('expiredEntries');
+      expect(stats).toHaveProperty('cacheHitRate');
+      expect(stats).toHaveProperty('cacheEnabled');
+      expect(stats).toHaveProperty('cacheTTL');
+      expect(stats).toHaveProperty('maxCacheSize');
+    });
+
+    it('should clear cache manually', async () => {
+      await extractTextFromImage(mockImage as any);
+      
+      let stats = getOCRCacheStats();
+      expect(stats.totalEntries).toBeGreaterThan(0);
+      
+      clearOCRCache();
+      
+      stats = getOCRCacheStats();
+      expect(stats.totalEntries).toBe(0);
+    });
+  });
+
+  describe('OCR Consistency between extract_text and find_text', () => {
+    const mockImage = {
+      width: 100,
+      height: 100,
+      channels: 3,
+      data: new Uint8Array(100 * 100 * 3),
+    };
+
+    beforeEach(async () => {
+      await initializeOCR();
+      resetOCRConfig();
+      clearOCRCache();
+    });
+
+    it('should use same OCR engine for both extract_text and find_text', async () => {
+      const extractedText = await extractTextFromImage(mockImage as any);
+      const found = await findTextInImage(mockImage as any, 'Mock');
+      
+      expect(extractedText).toContain('Mock');
+      expect(found).toBe(true);
+    });
+
+    it('should find text that exists in extracted text', async () => {
+      const extractedText = await extractTextFromImage(mockImage as any);
+      const words = extractedText.split(/\s+/).filter(word => word.length > 0);
+      
+      for (const word of words) {
+        const found = await findTextInImage(mockImage as any, word);
+        expect(found).toBe(true);
+      }
+    });
+
+    it('should use same confidence filtering in both functions', async () => {
+      configureOCR({ minConfidence: 80 });
+      
+      // Mock low confidence words
+      mockWorkerPool.recognize.mockResolvedValueOnce({
+        data: {
+          text: 'High Low',
+          words: [
+            {
+              text: 'High',
+              bbox: { x0: 10, y0: 10, x1: 50, y1: 30 },
+              confidence: 90, // Above threshold
+            },
+            {
+              text: 'Low',
+              bbox: { x0: 60, y0: 10, x1: 90, y1: 30 },
+              confidence: 70, // Below threshold
+            },
+          ],
+        },
+      });
+
+      const extractedText = await extractTextFromImage(mockImage as any);
+      const foundHigh = await findTextInImage(mockImage as any, 'High');
+      const foundLow = await findTextInImage(mockImage as any, 'Low');
+      
+      expect(extractedText).toContain('High');
+      expect(extractedText).toContain('Low'); // extractTextFromImage includes all text
+      expect(foundHigh).toBe(true); // Should be found (high confidence)
+      expect(foundLow).toBe(false); // Should not be found (low confidence)
+    });
+
+    it('should use same caching for both functions', async () => {
+      // First call populates cache
+      await extractTextFromImage(mockImage as any);
+      
+      // Second call should use cache
+      const found = await findTextInImage(mockImage as any, 'Mock');
+      
+      expect(found).toBe(true);
+      
+      const stats = getOCRCacheStats();
+      expect(stats.totalEntries).toBeGreaterThan(0);
+    });
+  });
+
+  describe('Enhanced findTextWithOptions', () => {
+    const mockImage = {
+      width: 100,
+      height: 100,
+      channels: 3,
+      data: new Uint8Array(100 * 100 * 3),
+    };
+
+    beforeEach(async () => {
+      await initializeOCR();
+      resetOCRConfig();
+    });
+
+    it('should use default options when none provided', async () => {
+      const locations = await findTextWithOptions(mockImage as any, 'Mock');
+      expect(locations).toHaveLength(1);
+      expect(locations[0].text).toBe('Mock');
+    });
+
+    it('should respect custom fuzzy threshold', async () => {
+      const strictLocations = await findTextWithOptions(mockImage as any, 'Mok', {
+        fuzzyThreshold: 0.9
+      });
+      
+      const relaxedLocations = await findTextWithOptions(mockImage as any, 'Mok', {
+        fuzzyThreshold: 0.5
+      });
+      
+      expect(relaxedLocations.length).toBeGreaterThanOrEqual(strictLocations.length);
+    });
+
+    it('should respect custom confidence threshold', async () => {
+      mockWorkerPool.recognize.mockResolvedValueOnce({
+        data: {
+          text: 'High Medium Low',
+          words: [
+            {
+              text: 'High',
+              bbox: { x0: 10, y0: 10, x1: 50, y1: 30 },
+              confidence: 95,
+            },
+            {
+              text: 'Medium',
+              bbox: { x0: 60, y0: 10, x1: 90, y1: 30 },
+              confidence: 75,
+            },
+            {
+              text: 'Low',
+              bbox: { x0: 100, y0: 10, x1: 140, y1: 30 },
+              confidence: 55,
+            },
+          ],
+        },
+      });
+
+      const highConfidenceLocations = await findTextWithOptions(mockImage as any, '', {
+        minConfidence: 80
+      });
+      
+      const lowConfidenceLocations = await findTextWithOptions(mockImage as any, '', {
+        minConfidence: 50
+      });
+      
+      expect(highConfidenceLocations.length).toBeLessThan(lowConfidenceLocations.length);
+      expect(highConfidenceLocations.every(loc => loc.confidence >= 80)).toBe(true);
+    });
+
+    it('should handle priority parameter', async () => {
+      const locations = await findTextWithOptions(mockImage as any, 'Mock', {
+        priority: OCRTaskPriority.HIGH
+      });
+      
+      expect(locations).toHaveLength(1);
+      expect(locations[0].text).toBe('Mock');
+    });
+
+    it('should handle errors gracefully', async () => {
+      mockWorkerPool.recognize.mockRejectedValueOnce(new Error('OCR failed'));
+      
+      const locations = await findTextWithOptions(mockImage as any, 'Mock');
+      expect(locations).toHaveLength(0);
+    });
+  });
+
+  describe('Error Handling and Robustness', () => {
+    const mockImage = {
+      width: 100,
+      height: 100,
+      channels: 3,
+      data: new Uint8Array(100 * 100 * 3),
+    };
+
+    beforeEach(async () => {
+      await initializeOCR();
+      resetOCRConfig();
+    });
+
+    it('should handle timeout errors', async () => {
+      configureOCR({ timeoutMs: 1 }); // Very short timeout
+      
+      mockWorkerPool.recognize.mockImplementationOnce(() => 
+        new Promise(resolve => setTimeout(resolve, 100)) // Longer than timeout
+      );
+      
+      await expect(extractTextFromImage(mockImage as any)).rejects.toThrow('OCR recognition timed out');
+    });
+
+    it('should handle invalid OCR results', async () => {
+      mockWorkerPool.recognize.mockResolvedValueOnce(null);
+      
+      await expect(extractTextFromImage(mockImage as any)).rejects.toThrow('Invalid OCR result structure');
+    });
+
+    it('should handle missing image data', async () => {
+      await expect(extractTextFromImage(null as any)).rejects.toThrow();
+    });
+
+    it('should handle empty search text', async () => {
+      const locations = await getTextLocations(mockImage as any, '');
+      expect(locations).toHaveLength(3); // Should return all locations
+    });
+
+    it('should handle whitespace-only search text', async () => {
+      const locations = await getTextLocations(mockImage as any, '   ');
+      expect(locations).toHaveLength(3); // Should return all locations
     });
   });
 });

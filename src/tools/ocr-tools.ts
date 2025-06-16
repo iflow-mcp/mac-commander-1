@@ -231,11 +231,32 @@ export const findTextHandler: ToolHandler = {
       'find_text_capture'
     );
     
+    // Memory check before OCR processing
+    const memUsage = process.memoryUsage();
+    const memoryUsageMB = memUsage.heapUsed / 1024 / 1024;
+    
+    if (memoryUsageMB > 400) {
+      logger.warn('High memory usage before OCR processing', {
+        memoryUsageMB,
+        searchText: args.text
+      });
+      
+      // Force cleanup if memory is too high
+      if (memoryUsageMB > 600 && global.gc) {
+        global.gc();
+      }
+    }
+    
     const textLocations = await ocrBreaker.execute(
       async () => {
         context.performanceTracker.startTimer('ocr_find');
         try {
+          // Use optimized getTextLocations with search text filtering
           const locations = await getTextLocations(screenshot, args.text);
+          
+          // Sort by confidence for better results
+          locations.sort((a, b) => b.confidence - a.confidence);
+          
           return locations;
         } catch (error) {
           throw new OCRError(
@@ -248,6 +269,8 @@ export const findTextHandler: ToolHandler = {
       },
       'find_text_ocr'
     );
+    
+    // Note: executionTime can be obtained from performance metrics if needed
     
     logger.info('Text search completed', { 
       searchText: args.text,
@@ -306,6 +329,13 @@ export const findTextHandler: ToolHandler = {
     
     // Cache the result (shorter TTL for text searches since screen content changes frequently)
     ocrCache.set(searchKey, result, 3000); // 3 seconds
+    
+    // Force cleanup after processing
+    setTimeout(() => {
+      if (global.gc && Math.random() < 0.1) { // 10% chance to run GC
+        global.gc();
+      }
+    }, 100);
     
     return result;
   },
