@@ -54,7 +54,7 @@ The installer will:
 
 ```bash
 # 1. Clone and install
-git clone https://github.com/your-username/mac-commander.git
+git clone https://github.com/ohqay/mac-commander.git
 cd mac-commander
 npm install && npm run build
 
@@ -70,6 +70,7 @@ echo "$(pwd)/build/index.js"
 
 ## 📚 Table of Contents
 
+- [📖 Complete Documentation Index](DOCS.md) - **Start here for all documentation**
 - [✨ Features](#-features)
   - [Performance Features](#performance-features-new)
 - [🛠️ Prerequisites](#%EF%B8%8F-prerequisites)
@@ -78,11 +79,13 @@ echo "$(pwd)/build/index.js"
   - [🖥️ Claude Desktop](#%EF%B8%8F-claude-desktop-setup)
   - [💻 Claude Code](#-claude-code-setup)
   - [🎯 Cursor](#-cursor-setup)
+- [📊 Implementation Status & Available Tools](#-implementation-status--available-tools)
 - [🚀 Usage Examples](#-usage-examples)
-- [📈 Available Tools](#-available-tools)
+- [📖 Tool Parameter Reference](#-tool-parameter-reference)
 - [🚀 Performance Improvements](#-performance-improvements)
 - [⚠️ Troubleshooting](#%EF%B8%8F-limitations--troubleshooting)
 - [🔒 Security](#-security--privacy)
+- [📚 Additional Resources](#-additional-resources)
 
 ## ✨ Features
 
@@ -106,13 +109,12 @@ echo "$(pwd)/build/index.js"
 - ✅ **Interactive Element Validation**: Verifies clickability and interactivity through visual characteristics
 
 ### Advanced Automation Features (New!)
-- 🎯 **Drag & Drop**: Smooth, customizable drag operations with duration control
-- 📜 **Advanced Scrolling**: Pixel-perfect and smooth scrolling in any direction
-- 🖱️ **Mouse Gestures**: Hover, click-and-hold, and relative mouse movements
-- ⌨️ **Human-like Typing**: Realistic typing with variable delays and optional typos
+- 🎯 **Drag & Drop**: Drag operations for moving UI elements and files
+- 📜 **Advanced Scrolling**: Directional scrolling with customizable amounts
+- 🖱️ **Mouse Gestures**: Hover, right-click, and mouse movement controls
+- ⌨️ **Keyboard Input**: Text typing with configurable delays between keystrokes
 - 🔄 **Complex Interactions**: Chain multiple actions for sophisticated automation
-- ⏱️ **Precise Timing**: Control duration and delays for natural interactions
-- 🎨 **Smooth Animations**: Easing functions for natural mouse movements
+- ⏱️ **Precise Timing**: Built-in wait functionality and timing controls
 
 ### Performance Features (New!)
 - ⚡ **Optimized Memory Usage**: Reduced memory consumption from 99% to ~60-70% through intelligent buffering
@@ -158,7 +160,7 @@ echo "$(pwd)/build/index.js"
 
 ```bash
 # Clone and run the installer
-git clone https://github.com/your-username/mac-commander.git
+git clone https://github.com/ohqay/mac-commander.git
 cd mac-commander
 ./install.sh
 ```
@@ -171,7 +173,7 @@ The installer script will guide you through everything!
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/mac-commander.git
+git clone https://github.com/ohqay/mac-commander.git
 cd mac-commander
 
 # Install dependencies and build
@@ -303,7 +305,7 @@ After configuration:
 
 If it works, you'll see the AI successfully take a screenshot! 🎉
 
-## 📈 Available Tools
+## 📖 Tool Parameter Reference
 
 ### screenshot
 Capture a screenshot of the screen or a specific region with optimized performance.
@@ -344,6 +346,7 @@ Region capture with high compression:
   "returnBase64": true,
   "compressionQuality": 90
 }
+```
 
 ### click
 Click at specific coordinates on the screen.
@@ -353,6 +356,7 @@ Parameters:
 - `y`: Y coordinate
 - `button`: "left", "right", or "middle" (default: "left")
 - `doubleClick`: boolean (default: false)
+- `verify`: boolean (default: false) - Take a screenshot after clicking to verify the action
 
 ### type_text
 Type text using the keyboard.
@@ -367,7 +371,6 @@ Move the mouse to specific coordinates.
 Parameters:
 - `x`: X coordinate
 - `y`: Y coordinate
-- `smooth`: Whether to use smooth movement (default: true)
 
 ### key_press
 Press a key or key combination.
@@ -504,28 +507,24 @@ Returns comprehensive element information including:
 - Locate menu items: `elementTypes: ['menu', 'link']`
 - Find all interactive elements: (no elementTypes filter)
 
-### drag_drop
-Drag from one point to another with customizable duration and smoothness.
+### drag
+Drag from one point to another using mouse button hold.
 
 Parameters:
 - `startX`: Starting X coordinate
 - `startY`: Starting Y coordinate
 - `endX`: Ending X coordinate
 - `endY`: Ending Y coordinate
-- `duration`: Duration of the drag in milliseconds (default: 1000)
-- `smooth`: Whether to use smooth movement (default: true)
 - `button`: Mouse button to use for dragging (default: "left")
 
 ### scroll
-Scroll in any direction by steps or pixels with optional smooth animation.
+Scroll in any direction within the current window or a specific region.
 
 Parameters:
 - `direction`: Direction to scroll ("up", "down", "left", "right")
-- `amount`: Amount to scroll (pixels for pixelScroll, steps for normal scroll)
+- `amount`: Number of scroll units (default: 5)
 - `x` (optional): X coordinate to scroll at (defaults to current mouse position)
 - `y` (optional): Y coordinate to scroll at (defaults to current mouse position)
-- `smooth`: Whether to use smooth scrolling animation (default: false)
-- `pixelScroll`: Whether to scroll by pixels (true) or steps (false) (default: false)
 
 ### hover
 Hover the mouse at a specific position for a duration.
@@ -535,38 +534,58 @@ Parameters:
 - `y`: Y coordinate to hover at
 - `duration`: Duration to hover in milliseconds (default: 1000)
 
-### click_hold
-Click and hold a mouse button at specific coordinates for a duration.
+### right_click
+Right-click at specific coordinates to open context menus.
 
 Parameters:
-- `x`: X coordinate to click and hold
-- `y`: Y coordinate to click and hold
-- `duration`: Duration to hold the click in milliseconds
-- `button`: Mouse button to hold (default: "left")
+- `x`: X coordinate to right-click
+- `y`: Y coordinate to right-click
 
-### relative_mouse_move
-Move the mouse relative to its current position.
+### list_screenshots
+List all screenshots saved in the temporary folder.
 
-Parameters:
-- `offsetX`: Relative X offset from current position
-- `offsetY`: Relative Y offset from current position
-- `smooth`: Whether to use smooth movement (default: true)
+No parameters required.
 
-### key_hold
-Hold a key or key combination for a specific duration.
+### list_recent_screenshots
+List recently captured screenshots with detailed metadata including timestamps, file sizes, and dimensions.
 
 Parameters:
-- `key`: Key to hold (e.g., 'shift', 'cmd', 'a', 'cmd+shift')
-- `duration`: Duration to hold the key in milliseconds
+- `limit`: Maximum number of screenshots to list (default: 10, max: 50)
 
-### type_with_delay
-Type text with realistic human-like delays between keystrokes.
+### view_screenshot
+View/display a specific screenshot from the temporary folder.
 
 Parameters:
-- `text`: Text to type
-- `minDelay`: Minimum delay between keystrokes in milliseconds (default: 50)
-- `maxDelay`: Maximum delay between keystrokes in milliseconds (default: 150)
-- `mistakes`: Whether to simulate occasional typos (default: false)
+- `filename`: Name of the screenshot file to view
+
+### cleanup_screenshots
+Clean up old screenshots from temporary folder, keeping only recent ones.
+
+Parameters:
+- `keepLast`: Number of recent screenshots to keep (default: 10)
+
+### compare_screenshots
+Compare two previously saved screenshots to identify differences and changes.
+
+Parameters:
+- `screenshot1`: Filename of the first screenshot
+- `screenshot2`: Filename of the second screenshot
+
+### describe_screenshot
+Capture and analyze a screenshot with AI-powered insights, combining OCR text extraction and UI element detection.
+
+Parameters:
+- `region` (optional): Specific region to analyze with `x`, `y`, `width`, `height` coordinates
+- `savePath` (optional): Optional path to save the analyzed screenshot
+
+### performance_dashboard
+Comprehensive performance monitoring dashboard providing real-time system health, metrics, and optimization recommendations.
+
+Parameters:
+- `includeMetrics` (optional): Include detailed metrics in response (default: true)
+- `includeRecommendations` (optional): Include optimization recommendations (default: true)
+- `includeHistory` (optional): Include performance history and trends (default: false)
+- `timeRangeMs` (optional): Time range for trends in milliseconds (default: 1 hour)
 
 ## 🔧 OCR Configuration Options
 
@@ -629,6 +648,59 @@ configureOCR({
 - Comprehensive error detection and recovery
 - Timeout protection for long-running OCR operations
 - Detailed error reporting with context information
+
+## 📊 Implementation Status & Available Tools
+
+### ✅ Fully Implemented Tools
+
+**Screenshot Management:**
+- `screenshot` - Screen capture with region support and compression
+- `list_screenshots` - List all saved screenshots
+- `list_recent_screenshots` - List recent screenshots with metadata
+- `view_screenshot` - View specific screenshot files
+- `cleanup_screenshots` - Clean up old screenshot files
+- `compare_screenshots` - Compare two screenshots
+- `describe_screenshot` - AI-powered screenshot analysis
+
+**Mouse & Keyboard Control:**
+- `click` - Click with multiple button support and verification
+- `type_text` - Text input with configurable delays
+- `key_press` - Key combinations and shortcuts
+- `mouse_move` - Move mouse cursor
+- `drag` - Drag and drop operations
+- `scroll` - Directional scrolling
+- `hover` - Mouse hover with duration
+- `right_click` - Context menu access
+
+**Window Management:**
+- `list_windows` - List all open windows
+- `get_active_window` - Get current window info
+- `find_window` - Find window by title
+- `focus_window` - Bring window to front
+- `get_window_info` - Detailed window information
+
+**OCR & Text Recognition:**
+- `extract_text` - OCR text extraction with caching
+- `find_text` - Locate text on screen with fuzzy matching
+- `wait_for_element` - Wait for text/elements to appear
+- `find_ui_elements` - Advanced visual UI element detection
+
+**System & Utilities:**
+- `get_screen_info` - Screen dimensions
+- `check_for_errors` - Visual error detection
+- `wait` - Pause execution
+- `diagnostic` - System health check
+- `performance_dashboard` - Performance monitoring
+
+### 🚧 Planned Features (Not Yet Implemented)
+
+The following features mentioned in examples are planned for future releases:
+- `click_hold` - Click and hold operations
+- `relative_mouse_move` - Relative mouse positioning
+- `key_hold` - Hold keys for duration
+- `type_with_delay` - Human-like typing with variable delays and typos
+- Advanced smooth scrolling with easing
+- Pixel-perfect scrolling controls
 
 ## 🚀 Usage Examples
 
@@ -724,42 +796,41 @@ Once configured, you can ask your AI assistant to:
 4. Hover over the heading for emphasis"
 ```
 
-**Human-like Typing**:
+**Text Input with Timing**:
 ```
-"Type this email like a human would:
+"Type this email with proper timing:
 1. Click the compose button
-2. Type the email address with realistic delays
+2. Type the email address with 50ms delays
 3. Press Tab to move to subject
-4. Type 'Meeting Tomorrow' with occasional pauses
-5. Tab to body and type the message with natural variations"
+4. Type 'Meeting Tomorrow'
+5. Tab to body and type the message"
 ```
 
-**Complex Mouse Gestures**:
+**Drag and Drop Operations**:
 ```
-"Perform a selection gesture:
-1. Move to the start of the text
-2. Click and hold the left mouse button
-3. Drag smoothly to select the paragraph
-4. Release after 2 seconds
-5. Copy the selection with cmd+c"
+"Perform a drag operation:
+1. Move to the start position
+2. Drag from coordinates 100,200 to 300,400
+3. Wait for the operation to complete
+4. Verify the item was moved"
 ```
 
-**Advanced Keyboard Shortcuts**:
+**Keyboard Shortcuts**:
 ```
 "Use developer tools effectively:
-1. Hold cmd+shift for 500ms while pressing 'i' to open inspector
-2. Wait for tools to load
-3. Type 'console.log' in the console with human delays
+1. Press cmd+shift+i to open inspector
+2. Wait 2000ms for tools to load
+3. Type 'console.log' in the console
 4. Press Enter to execute"
 ```
 
-**Smooth Navigation**:
+**Menu Navigation**:
 ```
-"Navigate the UI smoothly:
-1. Move mouse relatively by +200, +100 from current position
+"Navigate the UI effectively:
+1. Move mouse to coordinates 400, 200
 2. Hover over the menu for 1 second
 3. Click and wait for dropdown
-4. Move down by 50 pixels and click the option"
+4. Move to coordinates 400, 250 and click the option"
 ```
 
 ### 🎯 UI Element Detection Examples
@@ -941,6 +1012,30 @@ Contributions are welcome! Please:
 ## 📄 License
 
 MIT License - see [LICENSE](LICENSE) file for details.
+
+## 📚 Additional Resources
+
+### 📖 Complete Documentation Suite
+- **[DOCS.md](DOCS.md)** - Complete documentation index and navigation guide
+- **[API.md](API.md)** - Comprehensive API reference and technical documentation
+- **[PERFORMANCE.md](PERFORMANCE.md)** - Performance optimization and tuning guide
+- **[MIGRATION.md](MIGRATION.md)** - Migration guide and version changes
+
+### 🔗 Related Links
+- **[MCP Protocol](https://modelcontextprotocol.io/)** - Learn about the Model Context Protocol
+- **[Claude Desktop](https://claude.ai/download)** - Download Claude Desktop
+- **[Claude Code](https://claude.ai/code)** - Web-based Claude Code interface
+- **[Cursor](https://cursor.sh/)** - AI-powered code editor
+
+### 🛠️ Development Resources
+- **[GitHub Repository](https://github.com/ohqay/mac-commander)** - Source code and issue tracking
+- **[Contributing Guidelines](https://github.com/ohqay/mac-commander/blob/main/README.md#-contributing)** - How to contribute
+- **[Release Notes](https://github.com/ohqay/mac-commander/releases)** - Version history and changes
+
+### 💬 Community and Support
+- **[GitHub Issues](https://github.com/ohqay/mac-commander/issues)** - Bug reports and feature requests
+- **[GitHub Discussions](https://github.com/ohqay/mac-commander/discussions)** - Community discussions
+- **[MCP Community](https://modelcontextprotocol.io/community)** - Broader MCP ecosystem
 
 ## 🙏 Acknowledgments
 
